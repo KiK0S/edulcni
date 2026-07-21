@@ -8,6 +8,7 @@ namespace edulcni {
 
 template<typename T>
 struct Stack {
+    virtual ~Stack() = default;
     virtual void push(T elem) = 0;
     virtual void pop() = 0;
     virtual int max_height()  = 0;
