@@ -62,12 +62,53 @@ make interactive
 # Build shared library
 make shared
 
+# Build the C++17 live producer library and engine-backed native viewer.
+# ENGINE_ROOT defaults to ../engine-wip.
+make mvp
+
 # Build all examples
 make examples
 
 # Clean build files
 make clean
 ```
+
+### Native live mode
+
+Live mode keeps the existing widget API and streams a complete display frame on
+each `step()`. The viewer stores the received frames in memory and remains open
+after the producer exits.
+
+Instrumented solutions are compiled with the bootstrap header:
+
+```bash
+g++ -std=c++17 -DEDULCNI_ENABLED=1 \
+  -include edulcni/bootstrap.hpp \
+  -I/path/to/edulcni/include solution.cpp \
+  -L/path/to/edulcni/lib -ledulcni -pthread -o solution
+```
+
+The orchestration contract used by Xeppelin is:
+
+```bash
+edulcni-viewer --listen 127.0.0.1 --port 0 --token TOKEN
+# First stdout line: EDULCNI_READY <selected-port>
+
+EDULCNI_HOST=127.0.0.1 \
+EDULCNI_PORT=<selected-port> \
+EDULCNI_TOKEN=TOKEN \
+./solution
+```
+
+`EDULCNI_VIS(expression)` updates existing widgets or the snapshot adapters in
+`edulcni::live`; `EDULCNI_STEP(label)` sends the rendered frame. Without the
+active bootstrap, snippets provide no-op fallback macros and need no Edulcni
+headers or library.
+
+Viewer controls are Left/Right for previous/next, Space for play/pause, and
+Home/End for first/latest. The MVP viewer requires engine-wip's native SDL and
+OpenGL ES build dependencies. Browser, recording, interactive-problem, and
+reconnect modes are intentionally outside this path.
 
 ### Your First Visualization
 

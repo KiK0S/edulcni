@@ -7,10 +7,44 @@
 #include <vector>
 #include <sstream>
 #include <algorithm>
+#include <cmath>
+#include <cstdlib>
 #include <limits>
+#include <memory>
+
+#include "edulcni/live/display_frame.hpp"
 
 namespace edulcni {
 namespace render {
+
+struct AffineTransform {
+    double a = 1.0;
+    double b = 0.0;
+    double c = 0.0;
+    double d = 1.0;
+    double e = 0.0;
+    double f = 0.0;
+
+    std::pair<double, double> apply(double x, double y) const {
+        return {a * x + c * y + e, b * x + d * y + f};
+    }
+
+    void concatenate(double next_a, double next_b, double next_c,
+                     double next_d, double next_e, double next_f) {
+        const double old_a = a;
+        const double old_b = b;
+        const double old_c = c;
+        const double old_d = d;
+        const double old_e = e;
+        const double old_f = f;
+        a = old_a * next_a + old_c * next_b;
+        b = old_b * next_a + old_d * next_b;
+        c = old_a * next_c + old_c * next_d;
+        d = old_b * next_c + old_d * next_d;
+        e = old_a * next_e + old_c * next_f + old_e;
+        f = old_b * next_e + old_d * next_f + old_f;
+    }
+};
 
 struct Bounds {
     double min_x;
@@ -119,6 +153,9 @@ public:
     virtual void to_bottom(double offset) = 0;
 
     virtual Bounds bounds() const = 0;
+
+    virtual void append_primitives(live::DisplayFrame& frame,
+                                   AffineTransform& transform) const = 0;
 };
 
 // Container for multiple elements
@@ -170,6 +207,15 @@ public:
         }
         return total;
     }
+
+    void append_primitives(live::DisplayFrame& frame,
+                           AffineTransform& transform) const override {
+        AffineTransform local = transform;
+        local.concatenate(1.0, 0.0, 0.0, 1.0, x_, y_);
+        for (const auto& child : children_) {
+            child->append_primitives(frame, local);
+        }
+    }
 };
 
 // Rectangle element
@@ -214,6 +260,22 @@ public:
         Bounds b = Bounds::from_point(x_, y_);
         b.expand(x_ + width_, y_ + height_);
         return b;
+    }
+
+    void append_primitives(live::DisplayFrame& frame,
+                           AffineTransform& transform) const override {
+        const auto top_left = transform.apply(x_, y_);
+        const auto bottom_right = transform.apply(x_ + width_, y_ + height_);
+        live::Primitive primitive;
+        primitive.kind = live::PrimitiveKind::Rectangle;
+        primitive.x1 = std::min(top_left.first, bottom_right.first);
+        primitive.y1 = std::min(top_left.second, bottom_right.second);
+        primitive.width = std::abs(bottom_right.first - top_left.first);
+        primitive.height = std::abs(bottom_right.second - top_left.second);
+        primitive.stroke_width = stroke_width_;
+        primitive.fill = {fill_color_.r, fill_color_.g, fill_color_.b, fill_color_.a};
+        primitive.stroke = {stroke_color_.r, stroke_color_.g, stroke_color_.b, stroke_color_.a};
+        frame.primitives.push_back(std::move(primitive));
     }
 };
 
@@ -267,6 +329,27 @@ public:
         b.expand(left + approx_width, y_ + approx_height / 2.0);
         return b;
     }
+
+    void append_primitives(live::DisplayFrame& frame,
+                           AffineTransform& transform) const override {
+        const auto position = transform.apply(x_, y_);
+        live::Primitive primitive;
+        primitive.kind = live::PrimitiveKind::Text;
+        primitive.x1 = position.first;
+        primitive.y1 = position.second;
+        primitive.fill = {color_.r, color_.g, color_.b, color_.a};
+        primitive.text = text_;
+        primitive.font_size = std::strtod(font_.c_str(), nullptr);
+        if (primitive.font_size <= 0.0) {
+            primitive.font_size = 14.0;
+        }
+        if (align_ == "left") {
+            primitive.text_align = live::TextAlign::Left;
+        } else if (align_ == "right") {
+            primitive.text_align = live::TextAlign::Right;
+        }
+        frame.primitives.push_back(std::move(primitive));
+    }
 };
 
 // Line element
@@ -309,6 +392,21 @@ public:
         Bounds b = Bounds::from_point(x1_, y1_);
         b.expand(x2_, y2_);
         return b;
+    }
+
+    void append_primitives(live::DisplayFrame& frame,
+                           AffineTransform& transform) const override {
+        const auto start = transform.apply(x1_, y1_);
+        const auto end = transform.apply(x2_, y2_);
+        live::Primitive primitive;
+        primitive.kind = live::PrimitiveKind::Line;
+        primitive.x1 = start.first;
+        primitive.y1 = start.second;
+        primitive.x2 = end.first;
+        primitive.y2 = end.second;
+        primitive.stroke_width = width_;
+        primitive.stroke = {color_.r, color_.g, color_.b, color_.a};
+        frame.primitives.push_back(std::move(primitive));
     }
 };
 
@@ -357,6 +455,23 @@ public:
         b.expand(x_ + radius_, y_ + radius_);
         return b;
     }
+
+    void append_primitives(live::DisplayFrame& frame,
+                           AffineTransform& transform) const override {
+        const auto center = transform.apply(x_, y_);
+        const double radius_x = radius_ * std::hypot(transform.a, transform.b);
+        const double radius_y = radius_ * std::hypot(transform.c, transform.d);
+        live::Primitive primitive;
+        primitive.kind = live::PrimitiveKind::Ellipse;
+        primitive.x1 = center.first;
+        primitive.y1 = center.second;
+        primitive.width = radius_x;
+        primitive.height = radius_y;
+        primitive.stroke_width = stroke_width_;
+        primitive.fill = {fill_color_.r, fill_color_.g, fill_color_.b, fill_color_.a};
+        primitive.stroke = {stroke_color_.r, stroke_color_.g, stroke_color_.b, stroke_color_.a};
+        frame.primitives.push_back(std::move(primitive));
+    }
 };
 
 // Transform element for zoom-pan and other transformations
@@ -386,6 +501,11 @@ public:
 
     Bounds bounds() const override {
         return Bounds::empty();
+    }
+
+    void append_primitives(live::DisplayFrame&,
+                           AffineTransform& transform) const override {
+        transform.concatenate(a_, b_, c_, d_, e_, f_);
     }
 };
 

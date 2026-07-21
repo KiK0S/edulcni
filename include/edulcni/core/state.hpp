@@ -13,6 +13,7 @@
 #include "edulcni/core/widget.hpp"
 #include "edulcni/core/layout.hpp"
 #include "edulcni/core/js_bindings.hpp"
+#include "edulcni/live/client.hpp"
 #ifdef __EMSCRIPTEN__
     #include <emscripten.h>
 #endif
@@ -26,6 +27,7 @@ private:
     std::map<std::string, std::unique_ptr<Widget>> widgets_;
     std::string output_dir_;
     bool initialized_ = false;
+    bool export_on_destroy_ = false;
     LayoutManager layout_manager_;
     
     // Private constructor for singleton
@@ -37,8 +39,15 @@ private:
     }
 
     ~State() {
-        Exporter exporter;
-        exporter.export_to_html(output_dir_, frames_);
+        if (!export_on_destroy_) {
+            return;
+        }
+        try {
+            Exporter exporter;
+            exporter.export_to_html(output_dir_, frames_);
+        } catch (...) {
+            // Destructors must not terminate a completed contest solution.
+        }
     }
 
 public:
@@ -53,12 +62,28 @@ public:
             return;
         
         output_dir_ = output_dir;
+        export_on_destroy_ = !output_dir.empty();
         frames_.clear();
         widgets_.clear();
         initialized_ = true;
     }
+
+    void initialize_live() {
+        if (initialized_) {
+            return;
+        }
+        output_dir_.clear();
+        export_on_destroy_ = false;
+        frames_.clear();
+        widgets_.clear();
+        initialized_ = true;
+    }
+
+    bool initialized() const {
+        return initialized_;
+    }
     
-    void step() {
+    void step(const std::string& label = {}) {
         _assert_initialized();
 
         // Apply auto-layout if enabled
@@ -80,6 +105,10 @@ public:
         }
         
         frames_.push_back(std::move(frame));
+
+        if (live::enabled()) {
+            live::Client::instance().send_frame(frames_.back().to_display_frame(label));
+        }
     
         #ifdef __EMSCRIPTEN__
             render_latest_frame();

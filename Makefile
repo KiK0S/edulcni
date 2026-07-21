@@ -54,9 +54,13 @@ LIBDIR = lib
 # Find all source files
 CORE_SOURCES = $(shell find $(SRCDIR)/core -name "*.cpp" 2>/dev/null || echo "")
 WIDGET_SOURCES = $(shell find $(SRCDIR)/widgets -name "*.cpp" 2>/dev/null || echo "")
-SOURCES = $(CORE_SOURCES) $(WIDGET_SOURCES)
+LIVE_SOURCES = $(shell find $(SRCDIR)/live -name "*.cpp" 2>/dev/null || echo "")
+SOURCES = $(CORE_SOURCES) $(WIDGET_SOURCES) $(LIVE_SOURCES)
 
 OBJECTS = $(SOURCES:$(SRCDIR)/%.cpp=$(BUILDDIR)/%.o)
+STATIC_TARGET = $(LIBDIR)/libedulcni.a
+ENGINE_ROOT ?= ../engine-wip
+MVP_VIEWER_BUILD_DIR ?= $(BUILDDIR)/mvp-viewer
 
 # Examples
 STATIC_EXAMPLES = $(shell find $(EXAMPLEDIR)/static -name "*.cpp" -exec basename {} .cpp \; 2>/dev/null || echo "")
@@ -76,6 +80,18 @@ interactive:
 
 shared:
 	@$(MAKE) BUILD_MODE=shared $(SHARED_TARGET) 
+
+mvp: $(STATIC_TARGET) viewer
+
+$(STATIC_TARGET): $(OBJECTS)
+	@mkdir -p $(LIBDIR)
+	ar rcs $@ $^
+
+viewer:
+	cmake -S $(ENGINE_ROOT) -B $(MVP_VIEWER_BUILD_DIR) \
+		-DCMAKE_PROJECT_INCLUDE=$(CURDIR)/cmake/edulcni-viewer.cmake \
+		-DEDULCNI_ROOT=$(CURDIR)
+	cmake --build $(MVP_VIEWER_BUILD_DIR) --target edulcni-viewer
 
 # Build shared library
 $(SHARED_TARGET): $(SOURCES)
@@ -182,6 +198,8 @@ help:
 	@echo "  all         - Build the main library"
 	@echo "  examples    - Build example applications"
 	@echo "  shared      - Build shared library"
+	@echo "  mvp         - Build the C++17 producer library and native live viewer"
+	@echo "  viewer      - Build the native live viewer against ENGINE_ROOT"
 	@echo "  install     - Build and install shared library locally"
 	@echo "  debug       - Build with debug information"
 	@echo "  clean       - Remove all build files"
