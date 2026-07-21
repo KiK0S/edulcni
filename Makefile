@@ -61,6 +61,7 @@ OBJECTS = $(SOURCES:$(SRCDIR)/%.cpp=$(BUILDDIR)/%.o)
 STATIC_TARGET = $(LIBDIR)/libedulcni.a
 ENGINE_ROOT ?= ../engine-wip
 MVP_VIEWER_BUILD_DIR ?= $(BUILDDIR)/mvp-viewer
+PRODUCER_TEST_BUILD_DIR ?= $(BUILDDIR)/producer-tests
 
 # Examples
 STATIC_EXAMPLES = $(shell find $(EXAMPLEDIR)/static -name "*.cpp" -exec basename {} .cpp \; 2>/dev/null || echo "")
@@ -82,6 +83,26 @@ shared:
 	@$(MAKE) BUILD_MODE=shared $(SHARED_TARGET) 
 
 mvp: $(STATIC_TARGET) viewer
+
+check-producer: $(STATIC_TARGET)
+	@mkdir -p $(PRODUCER_TEST_BUILD_DIR)
+	$(CXX) -std=c++17 -I$(INCDIR) tests/live_adapters_smoke.cpp \
+		$(STATIC_TARGET) -o $(PRODUCER_TEST_BUILD_DIR)/live-adapters-smoke
+	$(PRODUCER_TEST_BUILD_DIR)/live-adapters-smoke
+
+check-bootstrap: $(STATIC_TARGET)
+	@mkdir -p $(PRODUCER_TEST_BUILD_DIR)
+	$(CXX) -std=c++17 tests/bootstrap_fixture.cpp \
+		-o $(PRODUCER_TEST_BUILD_DIR)/bootstrap-disabled
+	$(CXX) -std=c++17 -DEDULCNI_ENABLED=1 -I$(INCDIR) \
+		-include edulcni/bootstrap.hpp tests/bootstrap_fixture.cpp \
+		$(STATIC_TARGET) -o $(PRODUCER_TEST_BUILD_DIR)/bootstrap-active
+	$(PRODUCER_TEST_BUILD_DIR)/bootstrap-disabled
+	$(PRODUCER_TEST_BUILD_DIR)/bootstrap-active
+
+check-examples: examples-static
+
+check-mvp: check-producer check-bootstrap check-examples mvp
 
 $(STATIC_TARGET): $(OBJECTS)
 	@mkdir -p $(LIBDIR)
@@ -200,6 +221,10 @@ help:
 	@echo "  shared      - Build shared library"
 	@echo "  mvp         - Build the C++17 producer library and native live viewer"
 	@echo "  viewer      - Build the native live viewer against ENGINE_ROOT"
+	@echo "  check-producer  - Compile and run the generic C++17 adapter fixture"
+	@echo "  check-bootstrap - Compile the snippet bootstrap enabled and disabled"
+	@echo "  check-examples  - Compile the existing static example library"
+	@echo "  check-mvp       - Run producer checks, examples, and native MVP build"
 	@echo "  install     - Build and install shared library locally"
 	@echo "  debug       - Build with debug information"
 	@echo "  clean       - Remove all build files"
