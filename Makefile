@@ -106,6 +106,13 @@ check-layout: $(STATIC_TARGET)
 		$(STATIC_TARGET) -o $(PRODUCER_TEST_BUILD_DIR)/layout-regression
 	$(PRODUCER_TEST_BUILD_DIR)/layout-regression
 
+check-layout-sanitized: $(STATIC_TARGET)
+	@mkdir -p $(PRODUCER_TEST_BUILD_DIR)
+	$(CXX) -std=c++17 -fsanitize=address,undefined,bounds -I$(INCDIR) \
+		tests/layout_regression.cpp $(STATIC_TARGET) \
+		-o $(PRODUCER_TEST_BUILD_DIR)/layout-regression-sanitized
+	$(PRODUCER_TEST_BUILD_DIR)/layout-regression-sanitized
+
 check-viewer-layout:
 	cmake -S $(ENGINE_ROOT) -B $(MVP_VIEWER_BUILD_DIR) \
 		-DCMAKE_PROJECT_INCLUDE=$(CURDIR)/cmake/edulcni-viewer.cmake \
@@ -115,7 +122,7 @@ check-viewer-layout:
 
 check-examples: examples-static
 
-check-mvp: check-producer check-bootstrap check-layout check-viewer-layout check-examples mvp
+check-mvp: check-producer check-bootstrap check-layout check-layout-sanitized check-viewer-layout check-examples mvp
 
 $(STATIC_TARGET): $(OBJECTS)
 	@mkdir -p $(LIBDIR)
@@ -237,6 +244,7 @@ help:
 	@echo "  check-producer  - Compile and run the generic C++17 adapter fixture"
 	@echo "  check-bootstrap - Compile the snippet bootstrap enabled and disabled"
 	@echo "  check-layout    - Run content-driven layout regressions"
+	@echo "  check-layout-sanitized - Run layout regressions with sanitizers"
 	@echo "  check-viewer-layout - Verify uniform viewer scaling"
 	@echo "  check-examples  - Compile the existing static example library"
 	@echo "  check-mvp       - Run producer checks, examples, and native MVP build"

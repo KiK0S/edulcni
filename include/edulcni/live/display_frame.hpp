@@ -43,6 +43,25 @@ struct Primitive {
     std::string text;
 };
 
+} // namespace live
+} // namespace edulcni
+
+// Xeppelin links the regular Edulcni archive into ASan-enabled solutions.
+// Disable libc++'s optional size/capacity poisoning for this cross-boundary
+// transport vector so inline vector operations agree in every translation unit.
+#if defined(_LIBCPP_VERSION) && defined(__clang__)
+#if __has_feature(address_sanitizer)
+namespace std {
+template <>
+struct __asan_annotate_container_with_allocator<
+    allocator<edulcni::live::Primitive>> : false_type {};
+} // namespace std
+#endif
+#endif
+
+namespace edulcni {
+namespace live {
+
 struct DisplayFrame {
     std::string label;
     double min_x = 0.0;
