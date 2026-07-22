@@ -12,186 +12,142 @@ namespace edulcni {
 namespace internal {
 
 std::map<std::string, WidgetLayout> LayoutManager::calculate_vertical_layout(
-    const std::map<std::string, std::unique_ptr<Widget>>& widgets) const {
-    
+    const std::map<std::string, MeasuredElement>& widgets) const {
     std::map<std::string, WidgetLayout> layout;
-    
-    // Collect non-contained widgets
-    std::vector<Widget*> free_widgets;
-    for (const auto& [id, widget] : widgets) {
-        if (!widget->is_contained()) {
-            free_widgets.push_back(widget.get());
-        }
-    }
-    
-    if (free_widgets.empty()) {
+    if (widgets.empty()) {
         return layout;
     }
-    
-    // Calculate dimensions for all widgets
-    for (auto* widget : free_widgets) {
-        widget->calculate_dimensions();
-    }
-    
-    // Calculate total height needed
+
     double total_height = 0;
-    double max_width = 0;
-    
-    for (auto* widget : free_widgets) {
-        total_height += widget->height();
-        max_width = std::max(max_width, widget->width());
+    for (const auto& [id, measured] : widgets) {
+        (void)id;
+        total_height += measured.layout_size.height;
     }
-    total_height += (free_widgets.size() - 1) * config_.padding;
-    
-    // Calculate starting Y position
+    total_height += (widgets.size() - 1) * config_.padding;
+
     double start_y = config_.margin;
     if (config_.center_vertically) {
-        start_y = (config_.canvas_height - total_height) / 2.0;
-        start_y = std::max(start_y, config_.margin);
+        start_y = std::max(config_.margin,
+                           (config_.canvas_height - total_height) / 2.0);
     }
-    
-    // Position widgets
+
     double current_y = start_y;
-    for (auto* widget : free_widgets) {
-        WidgetLayout widget_layout;
-        widget_layout.width = widget->width();
-        widget_layout.height = widget->height();
-        widget_layout.y = current_y;
-        
-        // Calculate X position (centering or left-aligned)
-        if (config_.center_horizontally) {
-            widget_layout.x = (config_.canvas_width - widget->width()) / 2.0;
-        } else {
-            widget_layout.x = config_.margin;
-        }
-        
-        layout[widget->id()] = widget_layout;
-        current_y += widget->height() + config_.padding;
+    for (const auto& [id, measured] : widgets) {
+        WidgetLayout slot;
+        slot.width = measured.layout_size.width;
+        slot.height = measured.layout_size.height;
+        slot.x = config_.center_horizontally
+            ? std::max(config_.margin,
+                       (config_.canvas_width - slot.width) / 2.0)
+            : config_.margin;
+        slot.y = current_y;
+        layout[id] = slot;
+        current_y += slot.height + config_.padding;
     }
-    
     return layout;
 }
 
 std::map<std::string, WidgetLayout> LayoutManager::calculate_horizontal_layout(
-    const std::map<std::string, std::unique_ptr<Widget>>& widgets) const {
-    
+    const std::map<std::string, MeasuredElement>& widgets) const {
     std::map<std::string, WidgetLayout> layout;
-    
-    // Collect non-contained widgets
-    std::vector<Widget*> free_widgets;
-    for (const auto& [id, widget] : widgets) {
-        if (!widget->is_contained()) {
-            free_widgets.push_back(widget.get());
-        }
-    }
-    
-    if (free_widgets.empty()) {
+    if (widgets.empty()) {
         return layout;
     }
-    
-    // Calculate dimensions for all widgets
-    for (auto* widget : free_widgets) {
-        widget->calculate_dimensions();
-    }
-    
-    // Calculate total width needed
+
     double total_width = 0;
-    double max_height = 0;
-    
-    for (auto* widget : free_widgets) {
-        total_width += widget->width();
-        max_height = std::max(max_height, widget->height());
+    for (const auto& [id, measured] : widgets) {
+        (void)id;
+        total_width += measured.layout_size.width;
     }
-    total_width += (free_widgets.size() - 1) * config_.padding;
-    
-    // Calculate starting X position
+    total_width += (widgets.size() - 1) * config_.padding;
+
     double start_x = config_.margin;
     if (config_.center_horizontally) {
-        start_x = (config_.canvas_width - total_width) / 2.0;
-        start_x = std::max(start_x, config_.margin);
+        start_x = std::max(config_.margin,
+                           (config_.canvas_width - total_width) / 2.0);
     }
-    
-    // Position widgets
+
     double current_x = start_x;
-    for (auto* widget : free_widgets) {
-        WidgetLayout widget_layout;
-        widget_layout.width = widget->width();
-        widget_layout.height = widget->height();
-        widget_layout.x = current_x;
-        
-        // Calculate Y position (centering or top-aligned)
-        if (config_.center_vertically) {
-            widget_layout.y = (config_.canvas_height - widget->height()) / 2.0;
-        } else {
-            widget_layout.y = config_.margin;
-        }
-        
-        layout[widget->id()] = widget_layout;
-        current_x += widget->width() + config_.padding;
+    for (const auto& [id, measured] : widgets) {
+        WidgetLayout slot;
+        slot.width = measured.layout_size.width;
+        slot.height = measured.layout_size.height;
+        slot.x = current_x;
+        slot.y = config_.center_vertically
+            ? std::max(config_.margin,
+                       (config_.canvas_height - slot.height) / 2.0)
+            : config_.margin;
+        layout[id] = slot;
+        current_x += slot.width + config_.padding;
     }
-    
     return layout;
 }
 
 std::map<std::string, WidgetLayout> LayoutManager::calculate_grid_layout(
-    const std::map<std::string, std::unique_ptr<Widget>>& widgets) const {
-    
+    const std::map<std::string, MeasuredElement>& widgets) const {
     std::map<std::string, WidgetLayout> layout;
-    
-    // Collect non-contained widgets
-    std::vector<Widget*> free_widgets;
-    for (const auto& [id, widget] : widgets) {
-        if (!widget->is_contained()) {
-            free_widgets.push_back(widget.get());
-        }
-    }
-    
-    if (free_widgets.empty()) {
+    if (widgets.empty()) {
         return layout;
     }
-    
-    // Calculate dimensions for all widgets
-    for (auto* widget : free_widgets) {
-        widget->calculate_dimensions();
+
+    const std::size_t columns = static_cast<std::size_t>(
+        std::max(1, config_.grid_columns));
+    const std::size_t rows = (widgets.size() + columns - 1) / columns;
+    std::vector<double> column_widths(columns, 0.0);
+    std::vector<double> row_heights(rows, 0.0);
+    std::vector<std::pair<std::string, const MeasuredElement*>> ordered;
+    ordered.reserve(widgets.size());
+
+    std::size_t index = 0;
+    for (const auto& [id, measured] : widgets) {
+        ordered.push_back({id, &measured});
+        column_widths[index % columns] = std::max(
+            column_widths[index % columns], measured.layout_size.width);
+        row_heights[index / columns] = std::max(
+            row_heights[index / columns], measured.layout_size.height);
+        ++index;
     }
-    
-    int columns = std::max(1, config_.grid_columns);
-    int rows = (free_widgets.size() + columns - 1) / columns;
-    
-    // Calculate cell dimensions
-    double available_width = config_.canvas_width - 2 * config_.margin - (columns - 1) * config_.padding;
-    double available_height = config_.canvas_height - 2 * config_.margin - (rows - 1) * config_.padding;
-    
-    double cell_width = available_width / columns;
-    double cell_height = available_height / rows;
-    
-    // Position widgets in grid
-    for (size_t i = 0; i < free_widgets.size(); ++i) {
-        auto* widget = free_widgets[i];
-        
-        int row = i / columns;
-        int col = i % columns;
-        
-        WidgetLayout widget_layout;
-        widget_layout.width = widget->width();
-        widget_layout.height = widget->height();
-        
-        // Calculate cell position
-        double cell_x = config_.margin + col * (cell_width + config_.padding);
-        double cell_y = config_.margin + row * (cell_height + config_.padding);
-        
-        // Center widget within cell
-        widget_layout.x = cell_x + (cell_width - widget->width()) / 2.0;
-        widget_layout.y = cell_y + (cell_height - widget->height()) / 2.0;
-        
-        layout[widget->id()] = widget_layout;
+
+    double total_width = 0.0;
+    for (double width : column_widths) total_width += width;
+    total_width += (columns - 1) * config_.padding;
+    double total_height = 0.0;
+    for (double height : row_heights) total_height += height;
+    total_height += (rows - 1) * config_.padding;
+
+    const double start_x = config_.center_horizontally
+        ? std::max(config_.margin, (config_.canvas_width - total_width) / 2.0)
+        : config_.margin;
+    const double start_y = config_.center_vertically
+        ? std::max(config_.margin, (config_.canvas_height - total_height) / 2.0)
+        : config_.margin;
+
+    std::vector<double> column_x(columns, start_x);
+    for (std::size_t column = 1; column < columns; ++column) {
+        column_x[column] = column_x[column - 1] +
+            column_widths[column - 1] + config_.padding;
     }
-    
+    std::vector<double> row_y(rows, start_y);
+    for (std::size_t row = 1; row < rows; ++row) {
+        row_y[row] = row_y[row - 1] + row_heights[row - 1] + config_.padding;
+    }
+
+    for (std::size_t i = 0; i < ordered.size(); ++i) {
+        const std::size_t column = i % columns;
+        const std::size_t row = i / columns;
+        const auto& measured = *ordered[i].second;
+        WidgetLayout slot;
+        slot.width = measured.layout_size.width;
+        slot.height = measured.layout_size.height;
+        slot.x = column_x[column] + (column_widths[column] - slot.width) / 2.0;
+        slot.y = row_y[row] + (row_heights[row] - slot.height) / 2.0;
+        layout[ordered[i].first] = slot;
+    }
     return layout;
 }
 
 std::map<std::string, WidgetLayout> LayoutManager::calculate_layout(
-    const std::map<std::string, std::unique_ptr<Widget>>& widgets) const {
+    const std::map<std::string, MeasuredElement>& widgets) const {
     
     switch (config_.strategy) {
         case LayoutStrategy::VerticalStack:

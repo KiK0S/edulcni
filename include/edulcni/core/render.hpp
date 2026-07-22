@@ -11,11 +11,70 @@
 #include <cstdlib>
 #include <limits>
 #include <memory>
+#include <string_view>
 
 #include "edulcni/live/display_frame.hpp"
 
 namespace edulcni {
 namespace render {
+
+struct Size {
+    double width = 0.0;
+    double height = 0.0;
+};
+
+struct Insets {
+    double top = 0.0;
+    double right = 0.0;
+    double bottom = 0.0;
+    double left = 0.0;
+};
+
+enum class HorizontalAlign { Left, Center, Right };
+enum class VerticalAlign { Top, Middle, Baseline, Bottom };
+
+struct TextStyle {
+    double font_size = 14.0;
+    double line_height = 1.2;
+    HorizontalAlign horizontal_align = HorizontalAlign::Center;
+    VerticalAlign vertical_align = VerticalAlign::Middle;
+};
+
+struct TextMetrics {
+    double width = 0.0;
+    double height = 0.0;
+    double ascent = 0.0;
+    double descent = 0.0;
+    std::size_t line_count = 0;
+};
+
+inline TextMetrics measure_text(std::string_view text, const TextStyle& style = {}) {
+    const double font_size = std::max(0.0, style.font_size);
+    const double line_advance = font_size * std::max(0.0, style.line_height);
+    std::size_t current_columns = 0;
+    std::size_t maximum_columns = 0;
+    std::size_t line_count = 1;
+    for (char character : text) {
+        if (character == '\n') {
+            maximum_columns = std::max(maximum_columns, current_columns);
+            current_columns = 0;
+            ++line_count;
+        } else {
+            ++current_columns;
+        }
+    }
+    maximum_columns = std::max(maximum_columns, current_columns);
+
+    TextMetrics metrics;
+    metrics.width = static_cast<double>(maximum_columns) * font_size * 0.6;
+    metrics.height = text.empty()
+        ? 0.0
+        : font_size + static_cast<double>(line_count - 1) * line_advance;
+    metrics.ascent = font_size;
+    metrics.descent = 0.0;
+    metrics.line_count = text.empty() ? 0 : line_count;
+    return metrics;
+}
 
 struct AffineTransform {
     double a = 1.0;
@@ -158,6 +217,70 @@ public:
                                    AffineTransform& transform) const = 0;
 };
 
+inline Bounds primitive_bounds(const live::Primitive& primitive) {
+    const double half_stroke = std::max(0.0, primitive.stroke_width) / 2.0;
+    switch (primitive.kind) {
+        case live::PrimitiveKind::Rectangle: {
+            Bounds bounds = Bounds::from_point(
+                primitive.x1 - half_stroke, primitive.y1 - half_stroke);
+            bounds.expand(primitive.x1 + primitive.width + half_stroke,
+                          primitive.y1 + primitive.height + half_stroke);
+            return bounds;
+        }
+        case live::PrimitiveKind::Line: {
+            Bounds bounds = Bounds::from_point(
+                std::min(primitive.x1, primitive.x2) - half_stroke,
+                std::min(primitive.y1, primitive.y2) - half_stroke);
+            bounds.expand(std::max(primitive.x1, primitive.x2) + half_stroke,
+                          std::max(primitive.y1, primitive.y2) + half_stroke);
+            return bounds;
+        }
+        case live::PrimitiveKind::Text: {
+            TextStyle style;
+            style.font_size = primitive.font_size;
+            style.vertical_align = VerticalAlign::Top;
+            if (primitive.text_align == live::TextAlign::Left) {
+                style.horizontal_align = HorizontalAlign::Left;
+            } else if (primitive.text_align == live::TextAlign::Right) {
+                style.horizontal_align = HorizontalAlign::Right;
+            }
+            const auto metrics = measure_text(primitive.text, style);
+            double left = primitive.x1;
+            if (style.horizontal_align == HorizontalAlign::Center) {
+                left -= metrics.width / 2.0;
+            } else if (style.horizontal_align == HorizontalAlign::Right) {
+                left -= metrics.width;
+            }
+            Bounds bounds = Bounds::from_point(left, primitive.y1);
+            bounds.expand(left + metrics.width, primitive.y1 + metrics.height);
+            return bounds;
+        }
+        case live::PrimitiveKind::Ellipse: {
+            Bounds bounds = Bounds::from_point(
+                primitive.x1 - primitive.width - half_stroke,
+                primitive.y1 - primitive.height - half_stroke);
+            bounds.expand(primitive.x1 + primitive.width + half_stroke,
+                          primitive.y1 + primitive.height + half_stroke);
+            return bounds;
+        }
+    }
+    return Bounds::empty();
+}
+
+inline Bounds paint_bounds(const Element& element) {
+    live::DisplayFrame frame;
+    AffineTransform transform;
+    element.append_primitives(frame, transform);
+    Bounds bounds = Bounds::empty();
+    for (const auto& primitive : frame.primitives) {
+        bounds.expand(primitive_bounds(primitive));
+    }
+    if (frame.primitives.empty()) {
+        return element.bounds();
+    }
+    return bounds;
+}
+
 // Container for multiple elements
 class Group : public Element {
 private:
@@ -257,8 +380,9 @@ public:
     }
 
     Bounds bounds() const override {
-        Bounds b = Bounds::from_point(x_, y_);
-        b.expand(x_ + width_, y_ + height_);
+        const double half_stroke = std::max(0.0, stroke_width_) / 2.0;
+        Bounds b = Bounds::from_point(x_ - half_stroke, y_ - half_stroke);
+        b.expand(x_ + width_ + half_stroke, y_ + height_ + half_stroke);
         return b;
     }
 
@@ -284,23 +408,67 @@ class Text : public Element {
 private:
     double x_, y_;
     std::string text_;
-    std::string font_ = "14px Arial";
+    TextStyle style_;
     Color color_ = Color(0, 0, 0);
-    std::string align_ = "center";
+
+    double top() const {
+        const auto metrics = measure_text(text_, style_);
+        switch (style_.vertical_align) {
+            case VerticalAlign::Top:
+                return y_;
+            case VerticalAlign::Bottom:
+                return y_ - metrics.height;
+            case VerticalAlign::Baseline:
+                return y_ - metrics.ascent;
+            case VerticalAlign::Middle:
+            default:
+                return y_ - metrics.height / 2.0;
+        }
+    }
+
+    double left() const {
+        const double width = measure_text(text_, style_).width;
+        switch (style_.horizontal_align) {
+            case HorizontalAlign::Left:
+                return x_;
+            case HorizontalAlign::Right:
+                return x_ - width;
+            case HorizontalAlign::Center:
+            default:
+                return x_ - width / 2.0;
+        }
+    }
     
 public:
     Text(double x, double y, const std::string& text, 
          const std::string& font = "14px Arial",
          Color color = Color(0, 0, 0),
          const std::string& align = "center")
-        : x_(x), y_(y), text_(text), font_(font), color_(color), align_(align) {}
+        : x_(x), y_(y), text_(text), color_(color) {
+        style_.font_size = std::strtod(font.c_str(), nullptr);
+        if (style_.font_size <= 0.0) {
+            style_.font_size = 14.0;
+        }
+        if (align == "left") {
+            style_.horizontal_align = HorizontalAlign::Left;
+        } else if (align == "right") {
+            style_.horizontal_align = HorizontalAlign::Right;
+        }
+    }
+
+    Text(double x, double y, std::string text, TextStyle style,
+         Color color = Color(0, 0, 0))
+        : x_(x), y_(y), text_(std::move(text)), style_(style), color_(color) {}
     
     std::string to_canvas_js() const override {
         std::ostringstream js;
-        js << "ctx.font = '" << font_ << "';\n";
+        const char* align = style_.horizontal_align == HorizontalAlign::Left ? "left" :
+            (style_.horizontal_align == HorizontalAlign::Right ? "right" : "center");
+        js << "ctx.font = '" << style_.font_size << "px monospace';\n";
         js << "ctx.fillStyle = '" << color_.to_css() << "';\n";
-        js << "ctx.textAlign = '" << align_ << "';\n";
-        js << "ctx.fillText('" << text_ << "', " << x_ << ", " << y_ << ");\n";
+        js << "ctx.textAlign = '" << align << "';\n";
+        js << "ctx.textBaseline = 'top';\n";
+        js << "ctx.fillText('" << text_ << "', " << x_ << ", " << top() << ");\n";
         return js.str();
     }
     
@@ -315,37 +483,25 @@ public:
     }
 
     Bounds bounds() const override {
-        double approx_width = std::max(10.0, static_cast<double>(text_.size()) * 8.0);
-        double approx_height = 18.0;
-        double left = x_;
-
-        if (align_ == "center") {
-            left -= approx_width / 2.0;
-        } else if (align_ == "right") {
-            left -= approx_width;
-        }
-
-        Bounds b = Bounds::from_point(left, y_ - approx_height / 2.0);
-        b.expand(left + approx_width, y_ + approx_height / 2.0);
+        const auto metrics = measure_text(text_, style_);
+        Bounds b = Bounds::from_point(left(), top());
+        b.expand(left() + metrics.width, top() + metrics.height);
         return b;
     }
 
     void append_primitives(live::DisplayFrame& frame,
                            AffineTransform& transform) const override {
-        const auto position = transform.apply(x_, y_);
+        const auto position = transform.apply(x_, top());
         live::Primitive primitive;
         primitive.kind = live::PrimitiveKind::Text;
         primitive.x1 = position.first;
         primitive.y1 = position.second;
         primitive.fill = {color_.r, color_.g, color_.b, color_.a};
         primitive.text = text_;
-        primitive.font_size = std::strtod(font_.c_str(), nullptr);
-        if (primitive.font_size <= 0.0) {
-            primitive.font_size = 14.0;
-        }
-        if (align_ == "left") {
+        primitive.font_size = style_.font_size;
+        if (style_.horizontal_align == HorizontalAlign::Left) {
             primitive.text_align = live::TextAlign::Left;
-        } else if (align_ == "right") {
+        } else if (style_.horizontal_align == HorizontalAlign::Right) {
             primitive.text_align = live::TextAlign::Right;
         }
         frame.primitives.push_back(std::move(primitive));
@@ -389,8 +545,12 @@ public:
     }
 
     Bounds bounds() const override {
-        Bounds b = Bounds::from_point(x1_, y1_);
-        b.expand(x2_, y2_);
+        const double half_stroke = std::max(0.0, width_) / 2.0;
+        Bounds b = Bounds::from_point(
+            std::min(x1_, x2_) - half_stroke,
+            std::min(y1_, y2_) - half_stroke);
+        b.expand(std::max(x1_, x2_) + half_stroke,
+                 std::max(y1_, y2_) + half_stroke);
         return b;
     }
 
@@ -451,8 +611,10 @@ public:
     }
 
     Bounds bounds() const override {
-        Bounds b = Bounds::from_point(x_ - radius_, y_ - radius_);
-        b.expand(x_ + radius_, y_ + radius_);
+        const double half_stroke = std::max(0.0, stroke_width_) / 2.0;
+        Bounds b = Bounds::from_point(x_ - radius_ - half_stroke,
+                                      y_ - radius_ - half_stroke);
+        b.expand(x_ + radius_ + half_stroke, y_ + radius_ + half_stroke);
         return b;
     }
 
@@ -467,6 +629,63 @@ public:
         primitive.y1 = center.second;
         primitive.width = radius_x;
         primitive.height = radius_y;
+        primitive.stroke_width = stroke_width_;
+        primitive.fill = {fill_color_.r, fill_color_.g, fill_color_.b, fill_color_.a};
+        primitive.stroke = {stroke_color_.r, stroke_color_.g, stroke_color_.b, stroke_color_.a};
+        frame.primitives.push_back(std::move(primitive));
+    }
+};
+
+class Ellipse : public Element {
+private:
+    double x_, y_, radius_x_, radius_y_;
+    Color fill_color_;
+    Color stroke_color_;
+    double stroke_width_ = 1.0;
+
+public:
+    Ellipse(double x, double y, double radius_x, double radius_y,
+            Color fill = Color::White(), Color stroke = Color::Black(),
+            double stroke_width = 1.0)
+        : x_(x), y_(y), radius_x_(radius_x), radius_y_(radius_y),
+          fill_color_(fill), stroke_color_(stroke), stroke_width_(stroke_width) {}
+
+    std::string to_canvas_js() const override {
+        std::ostringstream js;
+        js << "ctx.beginPath();\n";
+        js << "ctx.ellipse(" << x_ << ", " << y_ << ", " << radius_x_
+           << ", " << radius_y_ << ", 0, 0, 2 * Math.PI);\n";
+        js << "ctx.fillStyle = '" << fill_color_.to_css() << "';\n";
+        js << "ctx.fill();\n";
+        if (stroke_width_ > 0.0) {
+            js << "ctx.strokeStyle = '" << stroke_color_.to_css() << "';\n";
+            js << "ctx.lineWidth = " << stroke_width_ << ";\n";
+            js << "ctx.stroke();\n";
+        }
+        return js.str();
+    }
+
+    void to_right(double offset) override { x_ += offset; }
+    void to_bottom(double offset) override { y_ += offset; }
+
+    Bounds bounds() const override {
+        const double half_stroke = std::max(0.0, stroke_width_) / 2.0;
+        Bounds bounds = Bounds::from_point(
+            x_ - radius_x_ - half_stroke, y_ - radius_y_ - half_stroke);
+        bounds.expand(x_ + radius_x_ + half_stroke,
+                      y_ + radius_y_ + half_stroke);
+        return bounds;
+    }
+
+    void append_primitives(live::DisplayFrame& frame,
+                           AffineTransform& transform) const override {
+        const auto center = transform.apply(x_, y_);
+        live::Primitive primitive;
+        primitive.kind = live::PrimitiveKind::Ellipse;
+        primitive.x1 = center.first;
+        primitive.y1 = center.second;
+        primitive.width = radius_x_ * std::hypot(transform.a, transform.b);
+        primitive.height = radius_y_ * std::hypot(transform.c, transform.d);
         primitive.stroke_width = stroke_width_;
         primitive.fill = {fill_color_.r, fill_color_.g, fill_color_.b, fill_color_.a};
         primitive.stroke = {stroke_color_.r, stroke_color_.g, stroke_color_.b, stroke_color_.a};

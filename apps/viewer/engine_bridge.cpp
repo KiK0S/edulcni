@@ -60,7 +60,7 @@ void append_display_frame(const live::DisplayFrame& source,
     };
 
     for (const auto& primitive : source.primitives) {
-        const float stroke_width = std::max(1.0f, length(primitive.stroke_width));
+        const float stroke_width = length(primitive.stroke_width);
         switch (primitive.kind) {
             case live::PrimitiveKind::Rectangle:
                 if (primitive.fill.a > 0) {
@@ -82,7 +82,7 @@ void append_display_frame(const live::DisplayFrame& source,
             case live::PrimitiveKind::Text:
                 engine::add_text(destination.ui, primitive.text,
                                  x(primitive.x1), y(primitive.y1),
-                                 std::max(8.0f, length(primitive.font_size)),
+                                 length(primitive.font_size),
                                  color(primitive.fill), text_align(primitive.text_align));
                 break;
             case live::PrimitiveKind::Ellipse:

@@ -10,6 +10,12 @@
 namespace edulcni {
 namespace internal {
 
+struct MeasuredElement {
+    std::unique_ptr<render::Element> element;
+    render::Bounds ink_bounds = render::Bounds::empty();
+    render::Size layout_size;
+};
+
 class Widget {
 protected:
     std::string id_;
@@ -39,6 +45,19 @@ public:
     
     // Generate rendering instructions
     virtual std::unique_ptr<render::Element> render() const = 0;
+
+    MeasuredElement build() {
+        MeasuredElement measured;
+        measured.element = render();
+        if (measured.element) {
+            measured.ink_bounds = render::paint_bounds(*measured.element);
+            measured.layout_size = {
+                measured.ink_bounds.width(), measured.ink_bounds.height()};
+        }
+        width_ = measured.layout_size.width;
+        height_ = measured.layout_size.height;
+        return measured;
+    }
     
     // Handle click events (override in derived classes)
     virtual void handle_click(double relative_x, double relative_y) {}

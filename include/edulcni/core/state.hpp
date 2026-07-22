@@ -86,22 +86,30 @@ public:
     void step(const std::string& label = {}) {
         _assert_initialized();
 
-        // Apply auto-layout if enabled
+        std::map<std::string, MeasuredElement> measured_widgets;
+        for (const auto& [id, widget] : widgets_) {
+            if (!widget->is_contained()) {
+                measured_widgets.emplace(id, widget->build());
+            }
+        }
+
+        std::map<std::string, WidgetLayout> layout;
         if (layout_manager_.config().strategy != LayoutStrategy::Free) {
-            auto layout = layout_manager_.calculate_layout(widgets_);
+            layout = layout_manager_.calculate_layout(measured_widgets);
             layout_manager_.apply_layout(layout, widgets_);
         }
 
-        // Create a new frame with current widget states and renders
         Frame frame;
-        for (const auto& [id, widget] : widgets_) {
-            if (!widget->is_contained()) {
-                // Get the widget's render and position it
-                auto render = widget->render();
-                render->to_right(widget->x());
-                render->to_bottom(widget->y());
-                frame.add_widget_state(id, std::move(render));
+        for (auto& [id, measured] : measured_widgets) {
+            if (!measured.element) {
+                continue;
             }
+            auto* widget = widgets_.at(id).get();
+            const double slot_x = widget->x();
+            const double slot_y = widget->y();
+            measured.element->to_right(slot_x - measured.ink_bounds.min_x);
+            measured.element->to_bottom(slot_y - measured.ink_bounds.min_y);
+            frame.add_widget_state(id, std::move(measured.element));
         }
         
         frames_.push_back(std::move(frame));

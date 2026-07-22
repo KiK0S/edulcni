@@ -7,11 +7,10 @@
 #include <vector>
 #include <map>
 #include <memory>
+#include "edulcni/core/widget.hpp"
 
 namespace edulcni {
 namespace internal {
-
-class Widget;
 
 enum class LayoutStrategy {
     VerticalStack,    // Stack widgets vertically (default)
@@ -44,15 +43,15 @@ private:
     
     // Calculate layout for vertical stack
     std::map<std::string, WidgetLayout> calculate_vertical_layout(
-        const std::map<std::string, std::unique_ptr<Widget>>& widgets) const;
+        const std::map<std::string, MeasuredElement>& widgets) const;
     
     // Calculate layout for horizontal stack  
     std::map<std::string, WidgetLayout> calculate_horizontal_layout(
-        const std::map<std::string, std::unique_ptr<Widget>>& widgets) const;
+        const std::map<std::string, MeasuredElement>& widgets) const;
     
     // Calculate layout for grid
     std::map<std::string, WidgetLayout> calculate_grid_layout(
-        const std::map<std::string, std::unique_ptr<Widget>>& widgets) const;
+        const std::map<std::string, MeasuredElement>& widgets) const;
 
 public:
     LayoutManager() = default;
@@ -64,7 +63,7 @@ public:
     
     // Calculate positions for all non-contained widgets
     std::map<std::string, WidgetLayout> calculate_layout(
-        const std::map<std::string, std::unique_ptr<Widget>>& widgets) const;
+        const std::map<std::string, MeasuredElement>& widgets) const;
     
     // Apply calculated layout to widgets
     void apply_layout(

@@ -86,14 +86,19 @@ public:
             return group;
         }
         
-        // Render top widget
-        auto top_render = top_widget->render();
-        group->add(std::move(top_render));
-        
-        // Render bottom widget (positioned below the top widget)
-        auto bottom_render = bottom_widget->render();
-        bottom_render->to_bottom(top_widget->height() + spacing_);
-        group->add(std::move(bottom_render));
+        auto top = top_widget->build();
+        auto bottom = bottom_widget->build();
+        if (top.element) {
+            top.element->to_right(-top.ink_bounds.min_x);
+            top.element->to_bottom(-top.ink_bounds.min_y);
+            group->add(std::move(top.element));
+        }
+        if (bottom.element) {
+            bottom.element->to_right(-bottom.ink_bounds.min_x);
+            bottom.element->to_bottom(top.layout_size.height + spacing_ -
+                                      bottom.ink_bounds.min_y);
+            group->add(std::move(bottom.element));
+        }
 
         
         return group;

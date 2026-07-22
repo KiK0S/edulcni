@@ -100,9 +100,22 @@ check-bootstrap: $(STATIC_TARGET)
 	$(PRODUCER_TEST_BUILD_DIR)/bootstrap-disabled
 	$(PRODUCER_TEST_BUILD_DIR)/bootstrap-active
 
+check-layout: $(STATIC_TARGET)
+	@mkdir -p $(PRODUCER_TEST_BUILD_DIR)
+	$(CXX) -std=c++17 -I$(INCDIR) tests/layout_regression.cpp \
+		$(STATIC_TARGET) -o $(PRODUCER_TEST_BUILD_DIR)/layout-regression
+	$(PRODUCER_TEST_BUILD_DIR)/layout-regression
+
+check-viewer-layout:
+	cmake -S $(ENGINE_ROOT) -B $(MVP_VIEWER_BUILD_DIR) \
+		-DCMAKE_PROJECT_INCLUDE=$(CURDIR)/cmake/edulcni-viewer.cmake \
+		-DEDULCNI_ROOT=$(CURDIR)
+	cmake --build $(MVP_VIEWER_BUILD_DIR) --target edulcni-viewer-layout-test
+	$(PRODUCER_TEST_BUILD_DIR)/edulcni-viewer-layout-test
+
 check-examples: examples-static
 
-check-mvp: check-producer check-bootstrap check-examples mvp
+check-mvp: check-producer check-bootstrap check-layout check-viewer-layout check-examples mvp
 
 $(STATIC_TARGET): $(OBJECTS)
 	@mkdir -p $(LIBDIR)
@@ -223,6 +236,8 @@ help:
 	@echo "  viewer      - Build the native live viewer against ENGINE_ROOT"
 	@echo "  check-producer  - Compile and run the generic C++17 adapter fixture"
 	@echo "  check-bootstrap - Compile the snippet bootstrap enabled and disabled"
+	@echo "  check-layout    - Run content-driven layout regressions"
+	@echo "  check-viewer-layout - Verify uniform viewer scaling"
 	@echo "  check-examples  - Compile the existing static example library"
 	@echo "  check-mvp       - Run producer checks, examples, and native MVP build"
 	@echo "  install     - Build and install shared library locally"

@@ -12,6 +12,7 @@
 #include "edulcni/core/widget.hpp"
 #include "edulcni/core/state.hpp"
 #include "edulcni/core/render.hpp"
+#include "edulcni/core/measurement.hpp"
 #include "edulcni/utils/to_string.hpp"
 
 namespace edulcni {
@@ -68,9 +69,17 @@ public:
     
     // Calculate dimensions based on array size
     void calculate_dimensions() override {
-        size_t arr_size = size();
-        width_ = arr_size > 0 ? arr_size * (CELL_WIDTH + PADDING) - PADDING : CELL_WIDTH;
-        height_ = CELL_HEIGHT;
+        const auto values = get_display_values();
+        width_ = 0.0;
+        height_ = values.empty() ? 0.0 : CELL_HEIGHT;
+        render::LabeledBoxStyle style;
+        style.minimum_size = {CELL_WIDTH, CELL_HEIGHT};
+        for (const auto& value : values) {
+            width_ += render::layout_labeled_box({value}, style).size.width;
+        }
+        if (values.size() > 1) {
+            width_ += static_cast<double>(values.size() - 1) * PADDING;
+        }
     }
     
     // Generate rendering instructions for the array
@@ -81,9 +90,11 @@ public:
         // Create a group to hold all elements
         auto group = std::make_unique<render::Group>();
         
-        // Render each cell
+        render::LabeledBoxStyle style;
+        style.minimum_size = {CELL_WIDTH, CELL_HEIGHT};
+        double x = 0.0;
         for (size_t i = 0; i < values.size(); i++) {
-            double x = i * (CELL_WIDTH + PADDING);
+            const auto layout = render::layout_labeled_box({values[i]}, style);
             double y = 0;
             
             // Create a cell group
@@ -96,18 +107,19 @@ public:
             }
             
             cell_group->add(std::make_unique<render::Rectangle>(
-                0, 0, CELL_WIDTH, CELL_HEIGHT, 
+                0, 0, layout.size.width, layout.size.height,
                 bgColor, render::Color::Black(), 1.0
             ));
             
             // Cell value
             cell_group->add(std::make_unique<render::Text>(
-                CELL_WIDTH / 2, CELL_HEIGHT / 2, 
-                values[i], "14px Arial", render::Color::Black(), "center"
+                layout.size.width / 2, layout.line_y.front(), values[i],
+                style.text_style, render::Color::Black()
             ));
             
             // Add cell to main group
             group->add(std::move(cell_group));
+            x += layout.size.width + PADDING;
         }
         
         return group;
