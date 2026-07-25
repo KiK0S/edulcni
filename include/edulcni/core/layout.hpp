@@ -13,14 +13,15 @@ namespace edulcni {
 namespace internal {
 
 enum class LayoutStrategy {
-    VerticalStack,    // Stack widgets vertically (default)
+    VerticalStack,    // Stack widgets vertically
     HorizontalStack,  // Stack widgets horizontally
     Grid,            // Arrange in a grid layout
-    Free             // No automatic layout (manual positioning)
+    Free,            // No automatic layout (manual positioning)
+    Flow             // Pack widgets into rows, wrapping when needed (default)
 };
 
 struct LayoutConfig {
-    LayoutStrategy strategy = LayoutStrategy::VerticalStack;
+    LayoutStrategy strategy = LayoutStrategy::Flow;
     double canvas_width = 800.0;
     double canvas_height = 600.0;
     double margin = 20.0;       // Margin from canvas edges
@@ -51,6 +52,10 @@ private:
     
     // Calculate layout for grid
     std::map<std::string, WidgetLayout> calculate_grid_layout(
+        const std::map<std::string, MeasuredElement>& widgets) const;
+
+    // Pack widgets left-to-right and wrap them into rows
+    std::map<std::string, WidgetLayout> calculate_flow_layout(
         const std::map<std::string, MeasuredElement>& widgets) const;
 
 public:

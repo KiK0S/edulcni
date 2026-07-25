@@ -101,14 +101,22 @@ EDULCNI_TOKEN=TOKEN \
 ```
 
 `EDULCNI_VIS(expression)` updates existing widgets or the snapshot adapters in
-`edulcni::live`; `EDULCNI_STEP(label)` sends the rendered frame. Without the
-active bootstrap, snippets provide no-op fallback macros and need no Edulcni
-headers or library.
+`edulcni::live`; `EDULCNI_STEP(label)` sends the rendered frame. The active
+bootstrap also captures source locations for each widget update and step. Source
+files are sent once over the authenticated loopback connection so the viewer can
+show the relevant code without reopening paths itself. Without the active
+bootstrap, snippets provide no-op fallback macros and need no Edulcni headers or
+library.
 
 Viewer controls are Left/Right for previous/next, Space for play/pause, and
-Home/End for first/latest. The MVP viewer requires engine-wip's native SDL and
-OpenGL ES build dependencies. Browser, recording, interactive-problem, and
-reconnect modes are intentionally outside this path.
+Home/End for first/latest. Drag the visualization to pan, use the mouse wheel to
+zoom at the pointer, and press `0` to restore the fitted view. Scroll over the
+source code to browse the full file. Widget titles and the source-panel list are
+selectable; the panel defaults to the current step. The native viewer opens
+maximized and can be resized freely.
+The MVP viewer requires engine-wip's native SDL and OpenGL ES build dependencies.
+Browser, recording, interactive-problem, and reconnect modes are intentionally
+outside this path.
 
 ### Your First Visualization
 

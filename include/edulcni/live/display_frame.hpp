@@ -4,6 +4,8 @@
 #include <string>
 #include <vector>
 
+#include "edulcni/live/source.hpp"
+
 namespace edulcni {
 namespace live {
 
@@ -64,11 +66,27 @@ namespace live {
 
 struct DisplayFrame {
     std::string label;
+    SourceLocation source;
     double min_x = 0.0;
     double min_y = 0.0;
     double max_x = 0.0;
     double max_y = 0.0;
     std::vector<Primitive> primitives;
+    struct Widget {
+        std::string id;
+        std::string title;
+        SourceLocation source;
+        double min_x = 0.0;
+        double min_y = 0.0;
+        double max_x = 0.0;
+        double max_y = 0.0;
+    };
+    std::vector<Widget> widgets;
+};
+
+struct SourceDocument {
+    std::string file;
+    std::string contents;
 };
 
 } // namespace live

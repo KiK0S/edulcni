@@ -75,6 +75,18 @@ bool read_color(Reader& reader, Primitive::Color& color) {
            reader.value(color.b) && reader.value(color.a);
 }
 
+void write_source_location(Writer& writer, const SourceLocation& source) {
+    writer.string(source.file);
+    writer.value(source.line);
+    writer.string(source.expression);
+}
+
+bool read_source_location(Reader& reader, SourceLocation& source) {
+    return reader.string(source.file) &&
+           reader.value(source.line) &&
+           reader.string(source.expression);
+}
+
 } // namespace
 
 std::vector<std::uint8_t> encode_hello(const std::string& token) {
@@ -90,6 +102,7 @@ std::vector<std::uint8_t> encode_frame(const DisplayFrame& frame) {
     writer.value(PacketKind::Frame);
     writer.value(kProtocolVersion);
     writer.string(frame.label);
+    write_source_location(writer, frame.source);
     writer.value(frame.min_x);
     writer.value(frame.min_y);
     writer.value(frame.max_x);
@@ -111,6 +124,27 @@ std::vector<std::uint8_t> encode_frame(const DisplayFrame& frame) {
         writer.value(primitive.text_align);
         writer.string(primitive.text);
     }
+    const auto widget_count =
+        static_cast<std::uint32_t>(frame.widgets.size());
+    writer.value(widget_count);
+    for (const auto& widget : frame.widgets) {
+        writer.string(widget.id);
+        writer.string(widget.title);
+        write_source_location(writer, widget.source);
+        writer.value(widget.min_x);
+        writer.value(widget.min_y);
+        writer.value(widget.max_x);
+        writer.value(widget.max_y);
+    }
+    return writer.finish();
+}
+
+std::vector<std::uint8_t> encode_source(const SourceDocument& source) {
+    Writer writer;
+    writer.value(PacketKind::Source);
+    writer.value(kProtocolVersion);
+    writer.string(source.file);
+    writer.string(source.contents);
     return writer.finish();
 }
 
@@ -146,6 +180,7 @@ bool decode_packet(const std::vector<std::uint8_t>& bytes,
             auto& frame = packet.frame;
             std::uint32_t count = 0;
             if (!reader.string(frame.label) ||
+                !read_source_location(reader, frame.source) ||
                 !reader.value(frame.min_x) || !reader.value(frame.min_y) ||
                 !reader.value(frame.max_x) || !reader.value(frame.max_y) ||
                 !reader.value(count)) {
@@ -171,8 +206,36 @@ bool decode_packet(const std::vector<std::uint8_t>& bytes,
                 }
                 frame.primitives.push_back(std::move(primitive));
             }
+            std::uint32_t widget_count = 0;
+            if (!reader.value(widget_count)) {
+                error = "truncated frame widget count";
+                return false;
+            }
+            frame.widgets.clear();
+            frame.widgets.reserve(widget_count);
+            for (std::uint32_t i = 0; i < widget_count; ++i) {
+                DisplayFrame::Widget widget;
+                if (!reader.string(widget.id) ||
+                    !reader.string(widget.title) ||
+                    !read_source_location(reader, widget.source) ||
+                    !reader.value(widget.min_x) ||
+                    !reader.value(widget.min_y) ||
+                    !reader.value(widget.max_x) ||
+                    !reader.value(widget.max_y)) {
+                    error = "truncated frame widget metadata";
+                    return false;
+                }
+                frame.widgets.push_back(std::move(widget));
+            }
             break;
         }
+        case PacketKind::Source:
+            if (!reader.string(packet.source.file) ||
+                !reader.string(packet.source.contents)) {
+                error = "truncated source packet";
+                return false;
+            }
+            break;
         case PacketKind::Complete:
             break;
         default:

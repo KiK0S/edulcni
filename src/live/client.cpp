@@ -3,7 +3,9 @@
 #include <cerrno>
 #include <cstdlib>
 #include <cstring>
+#include <fstream>
 #include <netdb.h>
+#include <sstream>
 #include <sys/socket.h>
 #include <unistd.h>
 
@@ -124,7 +126,25 @@ bool Client::send_frame(const DisplayFrame& frame) {
     if (completed_ || !connect_if_needed()) {
         return false;
     }
+    send_source_if_needed(frame.source);
+    for (const auto& widget : frame.widgets) {
+        send_source_if_needed(widget.source);
+    }
     return send_payload(encode_frame(frame));
+}
+
+void Client::send_source_if_needed(const SourceLocation& source) {
+    if (source.file.empty() || sent_sources_.count(source.file) != 0) {
+        return;
+    }
+    sent_sources_.insert(source.file);
+
+    std::ifstream input(source.file, std::ios::binary);
+    std::ostringstream contents;
+    if (input) {
+        contents << input.rdbuf();
+    }
+    (void)send_payload(encode_source({source.file, contents.str()}));
 }
 
 void Client::complete() {

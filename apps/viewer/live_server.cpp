@@ -72,7 +72,9 @@ bool LiveServer::listen(const std::string& address,
     return true;
 }
 
-void LiveServer::poll(std::vector<live::DisplayFrame>& received_frames) {
+void LiveServer::poll(
+    std::vector<live::DisplayFrame>& received_frames,
+    std::vector<live::SourceDocument>& received_sources) {
     if (completed_) {
         return;
     }
@@ -80,7 +82,7 @@ void LiveServer::poll(std::vector<live::DisplayFrame>& received_frames) {
         accept_client();
     }
     if (client_socket_ >= 0) {
-        read_client(received_frames);
+        read_client(received_frames, received_sources);
     }
 }
 
@@ -103,13 +105,15 @@ void LiveServer::accept_client() {
     status_ = "authenticating producer";
 }
 
-void LiveServer::read_client(std::vector<live::DisplayFrame>& received_frames) {
+void LiveServer::read_client(
+    std::vector<live::DisplayFrame>& received_frames,
+    std::vector<live::SourceDocument>& received_sources) {
     std::uint8_t buffer[64 * 1024];
     for (;;) {
         const auto count = ::recv(client_socket_, buffer, sizeof(buffer), 0);
         if (count > 0) {
             receive_buffer_.insert(receive_buffer_.end(), buffer, buffer + count);
-            parse_packets(received_frames);
+            parse_packets(received_frames, received_sources);
             if (completed_) {
                 return;
             }
@@ -133,7 +137,9 @@ void LiveServer::read_client(std::vector<live::DisplayFrame>& received_frames) {
     }
 }
 
-void LiveServer::parse_packets(std::vector<live::DisplayFrame>& received_frames) {
+void LiveServer::parse_packets(
+    std::vector<live::DisplayFrame>& received_frames,
+    std::vector<live::SourceDocument>& received_sources) {
     while (receive_buffer_.size() >= sizeof(std::uint32_t)) {
         const std::uint32_t size = packet_size(receive_buffer_);
         if (size == 0 || size > live::kMaximumPacketSize) {
@@ -175,6 +181,8 @@ void LiveServer::parse_packets(std::vector<live::DisplayFrame>& received_frames)
 
         if (packet.kind == live::PacketKind::Frame) {
             received_frames.push_back(std::move(packet.frame));
+        } else if (packet.kind == live::PacketKind::Source) {
+            received_sources.push_back(std::move(packet.source));
         } else if (packet.kind == live::PacketKind::Complete) {
             status_ = "producer completed";
             completed_ = true;

@@ -213,7 +213,7 @@ inline void ensure_initialized() {
 
 inline void step(const std::string& label = {}) {
     ensure_initialized();
-    internal::State::instance().step(label);
+    internal::State::instance().step(label, current_source_location());
 }
 
 template <typename T>

@@ -9,10 +9,13 @@
 #include "edulcni/core/layout.hpp"
 #include "edulcni/widgets.hpp"
 #include "edulcni/live.hpp"
+#include "edulcni/debug.hpp"
 #include <stdexcept>
 #include "build_info.hpp"
 
 namespace edulcni {
+    using live::value;
+
     // Core functions
     inline void initialize(const std::string& output_dir) {
         internal::State::instance().initialize(output_dir);

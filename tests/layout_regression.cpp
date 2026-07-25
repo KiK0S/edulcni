@@ -127,7 +127,8 @@ void test_root_layout_strategies() {
         return measured;
     };
 
-    for (auto strategy : {edulcni::internal::LayoutStrategy::VerticalStack,
+    for (auto strategy : {edulcni::internal::LayoutStrategy::Flow,
+                          edulcni::internal::LayoutStrategy::VerticalStack,
                           edulcni::internal::LayoutStrategy::HorizontalStack,
                           edulcni::internal::LayoutStrategy::Grid}) {
         std::map<std::string, edulcni::internal::MeasuredElement> measured;
@@ -147,6 +148,30 @@ void test_root_layout_strategies() {
             assert(slot.y >= config.margin - kEpsilon);
         }
     }
+
+    std::map<std::string, edulcni::internal::MeasuredElement> measured;
+    measured.emplace("a", make_measured(200.0, 40.0));
+    measured.emplace("b", make_measured(200.0, 80.0));
+    measured.emplace("c", make_measured(400.0, 60.0));
+    measured.emplace("d", make_measured(900.0, 30.0));
+    edulcni::internal::LayoutConfig config;
+    config.strategy = edulcni::internal::LayoutStrategy::Flow;
+    edulcni::internal::LayoutManager manager(config);
+    const auto layout = manager.calculate_layout(measured);
+    assert(std::abs(layout.at("a").y - 40.0) < kEpsilon);
+    assert(std::abs(layout.at("b").y - 20.0) < kEpsilon);
+    const double first_row_width =
+        layout.at("a").width + config.padding + layout.at("b").width;
+    assert(std::abs(
+        layout.at("a").x -
+        (config.canvas_width - first_row_width) / 2.0) < kEpsilon);
+    assert(std::abs(
+        layout.at("b").x -
+        (layout.at("a").x + layout.at("a").width + config.padding)) <
+        kEpsilon);
+    assert(layout.at("c").y > layout.at("b").y + layout.at("b").height);
+    assert(layout.at("d").x == config.margin);
+    assert(layout.at("d").y > layout.at("c").y + layout.at("c").height);
 }
 
 void test_graph_strategies() {
@@ -184,7 +209,8 @@ void test_segment_tree_layout() {
     for (const auto& primitive : frame.primitives) {
         if (primitive.kind == edulcni::live::PrimitiveKind::Ellipse) {
             nodes.push_back(edulcni::render::primitive_bounds(primitive));
-        } else if (primitive.kind == edulcni::live::PrimitiveKind::Text) {
+        } else if (primitive.kind == edulcni::live::PrimitiveKind::Text &&
+                   primitive.text != "segment") {
             labels.push_back(edulcni::render::primitive_bounds(primitive));
         }
     }

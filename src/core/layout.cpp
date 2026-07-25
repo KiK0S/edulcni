@@ -146,10 +146,75 @@ std::map<std::string, WidgetLayout> LayoutManager::calculate_grid_layout(
     return layout;
 }
 
+std::map<std::string, WidgetLayout> LayoutManager::calculate_flow_layout(
+    const std::map<std::string, MeasuredElement>& widgets) const {
+    std::map<std::string, WidgetLayout> layout;
+    if (widgets.empty()) {
+        return layout;
+    }
+
+    struct Row {
+        std::vector<std::pair<std::string, const MeasuredElement*>> widgets;
+        double width = 0.0;
+        double height = 0.0;
+    };
+
+    const double available_width =
+        std::max(0.0, config_.canvas_width - 2.0 * config_.margin);
+    std::vector<Row> rows(1);
+    for (const auto& [id, measured] : widgets) {
+        Row* row = &rows.back();
+        const double required_width = row->widgets.empty()
+            ? measured.layout_size.width
+            : row->width + config_.padding + measured.layout_size.width;
+        if (!row->widgets.empty() && required_width > available_width) {
+            rows.emplace_back();
+            row = &rows.back();
+        }
+
+        if (!row->widgets.empty()) {
+            row->width += config_.padding;
+        }
+        row->widgets.push_back({id, &measured});
+        row->width += measured.layout_size.width;
+        row->height = std::max(row->height, measured.layout_size.height);
+    }
+
+    double total_height = 0.0;
+    for (const auto& row : rows) {
+        total_height += row.height;
+    }
+    total_height += (rows.size() - 1) * config_.padding;
+
+    double current_y = config_.center_vertically
+        ? std::max(config_.margin,
+                   (config_.canvas_height - total_height) / 2.0)
+        : config_.margin;
+    for (const auto& row : rows) {
+        double current_x = config_.center_horizontally
+            ? std::max(config_.margin,
+                       (config_.canvas_width - row.width) / 2.0)
+            : config_.margin;
+        for (const auto& [id, measured] : row.widgets) {
+            WidgetLayout slot;
+            slot.width = measured->layout_size.width;
+            slot.height = measured->layout_size.height;
+            slot.x = current_x;
+            slot.y = current_y + (row.height - slot.height) / 2.0;
+            layout[id] = slot;
+            current_x += slot.width + config_.padding;
+        }
+        current_y += row.height + config_.padding;
+    }
+    return layout;
+}
+
 std::map<std::string, WidgetLayout> LayoutManager::calculate_layout(
     const std::map<std::string, MeasuredElement>& widgets) const {
     
     switch (config_.strategy) {
+        case LayoutStrategy::Flow:
+            return calculate_flow_layout(widgets);
         case LayoutStrategy::VerticalStack:
             return calculate_vertical_layout(widgets);
         case LayoutStrategy::HorizontalStack:
@@ -213,7 +278,7 @@ void enable_auto_layout(bool enabled) {
     auto& state = internal::State::instance();
     auto config = state.layout_manager().config();
     if (enabled && config.strategy == internal::LayoutStrategy::Free) {
-        config.strategy = internal::LayoutStrategy::VerticalStack;
+        config.strategy = internal::LayoutStrategy::Flow;
     } else if (!enabled) {
         config.strategy = internal::LayoutStrategy::Free;
     }

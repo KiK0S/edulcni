@@ -1,3 +1,4 @@
+#include <algorithm>
 #include <cassert>
 #include <deque>
 #include <queue>
@@ -47,6 +48,11 @@ int main() {
     std::vector<int> numbers{1, 2, 3};
     edulcni::live::array("array", opaque);
     edulcni::live::array_highlight("array", 0);
+    {
+        edulcni::live::SourceScope source(
+            "adapter_fixture.cpp", 37, "numbers");
+        edulcni::live::array("smoke.some_values", numbers);
+    }
     edulcni::live::array("range", numbers);
     edulcni::live::array_highlight("range", 0, 1);
     edulcni::live::matrix("matrix", std::vector<std::vector<int>>{{1, 2}, {3}});
@@ -111,4 +117,14 @@ int main() {
 
     edulcni::live::step("adapter smoke");
     assert(!edulcni::internal::State::instance().frames().empty());
+    const auto frame =
+        edulcni::internal::State::instance().frames().back().to_display_frame();
+    const auto widget = std::find_if(
+        frame.widgets.begin(), frame.widgets.end(), [](const auto& value) {
+            return value.id == "smoke.some_values";
+        });
+    assert(widget != frame.widgets.end());
+    assert(widget->title == "some values");
+    assert(widget->source.file == "adapter_fixture.cpp");
+    assert(widget->source.line == 37);
 }

@@ -19,11 +19,22 @@
 #ifdef EDULCNI_VIS_STEP
 #undef EDULCNI_VIS_STEP
 #endif
+#ifdef EDULCNI_VAR
+#undef EDULCNI_VAR
+#endif
+#ifdef EDULCNI_READ
+#undef EDULCNI_READ
+#endif
+#ifdef EDULCNI_WRITE
+#undef EDULCNI_WRITE
+#endif
 
 #define EDULCNI_VIS(expression)                                                \
     do {                                                                      \
         if (::edulcni::live::enabled()) {                                     \
             ::edulcni::live::ensure_initialized();                            \
+            ::edulcni::live::SourceScope edulcni_source_scope_(               \
+                __FILE__, __LINE__, #expression);                             \
             (void)(expression);                                               \
         }                                                                     \
     } while (false)
@@ -34,10 +45,23 @@
 #define EDULCNI_STEP(label)                                                    \
     do {                                                                      \
         if (::edulcni::live::enabled()) {                                     \
+            ::edulcni::live::SourceScope edulcni_source_scope_(               \
+                __FILE__, __LINE__, #label);                                  \
             ::edulcni::live::step(label);                                     \
         }                                                                     \
     } while (false)
 
 #define EDULCNI_VIS_STEP(...) EDULCNI_STEP(__VA_ARGS__)
+
+#define EDULCNI_VAR(...)                                                     \
+    ::edulcni::debug::var(#__VA_ARGS__, __FILE__, __LINE__, __VA_ARGS__)
+
+#define EDULCNI_READ(...)                                                    \
+    ::edulcni::debug::read(                                                  \
+        std::cin, #__VA_ARGS__, __FILE__, __LINE__, __VA_ARGS__)
+
+#define EDULCNI_WRITE(...)                                                   \
+    ::edulcni::debug::write(                                                 \
+        std::cout, #__VA_ARGS__, __FILE__, __LINE__, __VA_ARGS__)
 
 #endif

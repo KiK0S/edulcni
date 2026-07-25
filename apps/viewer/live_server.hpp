@@ -21,7 +21,8 @@ public:
                 std::uint16_t requested_port,
                 std::string token,
                 std::string& error);
-    void poll(std::vector<live::DisplayFrame>& received_frames);
+    void poll(std::vector<live::DisplayFrame>& received_frames,
+              std::vector<live::SourceDocument>& received_sources);
 
     std::uint16_t port() const { return port_; }
     bool connected() const { return authenticated_; }
@@ -30,8 +31,10 @@ public:
 
 private:
     void accept_client();
-    void read_client(std::vector<live::DisplayFrame>& received_frames);
-    void parse_packets(std::vector<live::DisplayFrame>& received_frames);
+    void read_client(std::vector<live::DisplayFrame>& received_frames,
+                     std::vector<live::SourceDocument>& received_sources);
+    void parse_packets(std::vector<live::DisplayFrame>& received_frames,
+                       std::vector<live::SourceDocument>& received_sources);
     void close_client();
 
     int listen_socket_ = -1;

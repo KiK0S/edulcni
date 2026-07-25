@@ -8,6 +8,7 @@
 #include <map>
 #include <memory>
 #include <stdexcept>
+#include <utility>
 #include "edulcni/core/frame.hpp"
 #include "edulcni/core/export.hpp"
 #include "edulcni/core/widget.hpp"
@@ -25,6 +26,7 @@ class State {
 private:
     std::vector<Frame> frames_;
     std::map<std::string, std::unique_ptr<Widget>> widgets_;
+    std::map<std::string, live::SourceLocation> widget_sources_;
     std::string output_dir_;
     bool initialized_ = false;
     bool export_on_destroy_ = false;
@@ -65,6 +67,7 @@ public:
         export_on_destroy_ = !output_dir.empty();
         frames_.clear();
         widgets_.clear();
+        widget_sources_.clear();
         initialized_ = true;
     }
 
@@ -76,6 +79,7 @@ public:
         export_on_destroy_ = false;
         frames_.clear();
         widgets_.clear();
+        widget_sources_.clear();
         initialized_ = true;
     }
 
@@ -83,13 +87,49 @@ public:
         return initialized_;
     }
     
-    void step(const std::string& label = {}) {
+    static std::string widget_title(const std::string& id) {
+        const auto separator = id.find_last_of('.');
+        std::string title = separator == std::string::npos
+            ? id
+            : id.substr(separator + 1);
+        for (char& character : title) {
+            if (character == '_') {
+                character = ' ';
+            }
+        }
+        return title.empty() ? id : title;
+    }
+
+    void step(const std::string& label = {},
+              live::SourceLocation source = {}) {
         _assert_initialized();
 
         std::map<std::string, MeasuredElement> measured_widgets;
         for (const auto& [id, widget] : widgets_) {
             if (!widget->is_contained()) {
-                measured_widgets.emplace(id, widget->build());
+                auto measured = widget->build();
+                if (measured.element) {
+                    constexpr double title_height = 24.0;
+                    const auto content_bounds = measured.ink_bounds;
+                    measured.element->to_bottom(title_height);
+                    auto titled = std::make_unique<render::Group>();
+                    render::TextStyle title_style;
+                    title_style.font_size = 14.0;
+                    title_style.horizontal_align = render::HorizontalAlign::Center;
+                    title_style.vertical_align = render::VerticalAlign::Top;
+                    titled->add(std::make_unique<render::Text>(
+                        (content_bounds.min_x + content_bounds.max_x) / 2.0,
+                        content_bounds.min_y,
+                        widget_title(id),
+                        title_style,
+                        render::Color(70, 78, 92)));
+                    titled->add(std::move(measured.element));
+                    measured.element = std::move(titled);
+                    measured.ink_bounds = render::paint_bounds(*measured.element);
+                    measured.layout_size = {
+                        measured.ink_bounds.width(), measured.ink_bounds.height()};
+                }
+                measured_widgets.emplace(id, std::move(measured));
             }
         }
 
@@ -109,13 +149,21 @@ public:
             const double slot_y = widget->y();
             measured.element->to_right(slot_x - measured.ink_bounds.min_x);
             measured.element->to_bottom(slot_y - measured.ink_bounds.min_y);
-            frame.add_widget_state(id, std::move(measured.element));
+            const auto source_iterator = widget_sources_.find(id);
+            frame.add_widget_state(
+                id,
+                std::move(measured.element),
+                widget_title(id),
+                source_iterator == widget_sources_.end()
+                    ? live::SourceLocation{}
+                    : source_iterator->second);
         }
         
         frames_.push_back(std::move(frame));
 
         if (live::enabled()) {
-            live::Client::instance().send_frame(frames_.back().to_display_frame(label));
+            live::Client::instance().send_frame(
+                frames_.back().to_display_frame(label, std::move(source)));
         }
     
         #ifdef __EMSCRIPTEN__
@@ -126,6 +174,7 @@ public:
     template<typename WidgetT, typename... Args>
     WidgetT* get_or_create_widget(const std::string& id, Args&&... args) {
         _assert_initialized();
+        note_widget_source(id);
         
         auto it = widgets_.find(id);
         if (it != widgets_.end()) {
@@ -147,6 +196,7 @@ public:
     template<typename WidgetBaseT>
     WidgetBaseT* get_widget_typed(const std::string& id) {
         _assert_initialized();
+        note_widget_source(id);
         
         auto it = widgets_.find(id);
         if (it != widgets_.end()) {
@@ -158,6 +208,7 @@ public:
 
     Widget* get_widget(const std::string& id) {
         _assert_initialized();
+        note_widget_source(id);
         
         auto it = widgets_.find(id);
         if (it != widgets_.end()) {
@@ -190,6 +241,14 @@ public:
     
     const LayoutManager& layout_manager() const {
         return layout_manager_;
+    }
+
+private:
+    void note_widget_source(const std::string& id) {
+        const auto source = live::current_source_location();
+        if (!source.empty()) {
+            widget_sources_[id] = source;
+        }
     }
 
 public:

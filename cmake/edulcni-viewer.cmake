@@ -26,6 +26,7 @@ set_target_properties(edulcni-viewer PROPERTIES
 add_executable(edulcni-viewer-layout-test
   "${EDULCNI_ROOT}/tests/engine_bridge_regression.cpp"
   "${EDULCNI_ROOT}/apps/viewer/engine_bridge.cpp"
+  "${EDULCNI_ROOT}/src/live/protocol.cpp"
 )
 target_include_directories(edulcni-viewer-layout-test PRIVATE
   "${EDULCNI_ROOT}/include"
