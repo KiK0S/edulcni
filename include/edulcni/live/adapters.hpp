@@ -232,6 +232,37 @@ void annotation(const std::string& id, const T& current) {
     value(id, current);
 }
 
+enum class FocusRole {
+    active,
+    candidate,
+    changed,
+    accepted,
+    result,
+    rejected
+};
+
+inline const char* focus_role_name(FocusRole role) {
+    switch (role) {
+        case FocusRole::active: return "active";
+        case FocusRole::candidate: return "candidate";
+        case FocusRole::changed: return "changed";
+        case FocusRole::accepted: return "accepted";
+        case FocusRole::result: return "result";
+        case FocusRole::rejected: return "rejected";
+    }
+    return "active";
+}
+
+inline void focus_label(const std::string& id,
+                        FocusRole role,
+                        const std::string& label = {}) {
+    std::string text = focus_role_name(role);
+    if (!label.empty()) {
+        text += ": " + label;
+    }
+    annotation(id + ".focus", text);
+}
+
 inline void text(const std::string& id, const std::string& current) {
     value(id, current);
 }
@@ -298,6 +329,73 @@ inline void matrix_highlight_cell(const std::string& id, int row, int column) {
         widget->clear_highlights();
         widget->highlight(row, column);
     }
+}
+
+template <typename Indices,
+          std::enable_if_t<
+              !std::is_integral<typename std::decay<Indices>::type>::value,
+              int> = 0>
+void array_focus(const std::string& id,
+                 const Indices& indices,
+                 FocusRole role = FocusRole::active,
+                 const std::string& label = {}) {
+    ensure_initialized();
+    if (auto* widget = internal::State::instance()
+                           .get_widget_typed<internal::ArrayWidgetBase>(id)) {
+        widget->clear_highlights();
+        for (const auto& index : indices) {
+            widget->highlight(static_cast<int>(index));
+        }
+    }
+    focus_label(id, role, label);
+}
+
+template <typename Index,
+          std::enable_if_t<
+              std::is_integral<typename std::decay<Index>::type>::value,
+              int> = 0>
+void array_focus(const std::string& id,
+                 Index index,
+                 FocusRole role = FocusRole::active,
+                 const std::string& label = {}) {
+    array_focus(id, std::vector<int>{static_cast<int>(index)}, role, label);
+}
+
+inline void array_focus(const std::string& id,
+                        int first,
+                        int last,
+                        FocusRole role = FocusRole::active,
+                        const std::string& label = {}) {
+    std::vector<int> indices;
+    for (int index = first; index <= last; ++index) {
+        indices.push_back(index);
+    }
+    array_focus(id, indices, role, label);
+}
+
+template <typename Cells>
+void matrix_focus(const std::string& id,
+                  const Cells& cells,
+                  FocusRole role = FocusRole::active,
+                  const std::string& label = {}) {
+    ensure_initialized();
+    if (auto* widget = internal::State::instance()
+                           .get_widget_typed<internal::MatrixWidgetBase>(id)) {
+        widget->clear_highlights();
+        for (const auto& cell : cells) {
+            widget->highlight(static_cast<int>(detail::first(cell)),
+                              static_cast<int>(detail::second(cell)));
+        }
+    }
+    focus_label(id, role, label);
+}
+
+inline void matrix_focus(const std::string& id,
+                         int row,
+                         int column,
+                         FocusRole role = FocusRole::active,
+                         const std::string& label = {}) {
+    matrix_focus(id, std::vector<std::pair<int, int>>{{row, column}}, role, label);
 }
 
 inline void graph(const std::string& id,
@@ -421,6 +519,32 @@ void graph_highlight(const std::string& id,
     }
 }
 
+template <typename Vertices, typename Edges>
+void graph_focus(const std::string& id,
+                 const Vertices& vertices,
+                 const Edges& edge_list,
+                 FocusRole role = FocusRole::active,
+                 const std::string& label = {}) {
+    graph_highlight(id, vertices, edge_list);
+    focus_label(id, role, label);
+}
+
+template <typename Path>
+void graph_path_focus(const std::string& id,
+                      const Path& path,
+                      FocusRole role = FocusRole::result,
+                      const std::string& label = {}) {
+    std::vector<int> vertices;
+    std::vector<std::pair<int, int>> edges;
+    for (const auto& vertex : path) {
+        vertices.push_back(static_cast<int>(vertex));
+    }
+    for (std::size_t index = 1; index < vertices.size(); ++index) {
+        edges.push_back({vertices[index - 1], vertices[index]});
+    }
+    graph_focus(id, vertices, edges, role, label);
+}
+
 template <typename Adjacency>
 void tree(const std::string& id, const Adjacency& adjacency, int root = 0) {
     ensure_initialized();
@@ -502,6 +626,41 @@ void segment_tree(const std::string& id,
     }
 }
 
+template <typename Nodes>
+void segment_tree_focus(const std::string& id,
+                        std::size_t leaf_count,
+                        const Nodes& one_based_nodes,
+                        FocusRole role = FocusRole::changed,
+                        const std::string& label = {}) {
+    ensure_initialized();
+    SegmentTreeView view(id, leaf_count);
+    view.clear_highlights();
+    for (const auto& node : one_based_nodes) {
+        const int index = static_cast<int>(node);
+        if (index > 0) {
+            view.highlight_node(static_cast<std::size_t>(index - 1));
+        }
+    }
+    focus_label(id, role, label);
+}
+
+inline void segment_tree_range_focus(
+    const std::string& id,
+    std::size_t leaf_count,
+    int left,
+    int right,
+    FocusRole role = FocusRole::active,
+    const std::string& label = {}) {
+    ensure_initialized();
+    SegmentTreeView view(id, leaf_count);
+    view.clear_highlights();
+    if (left <= right && right >= 0) {
+        view.highlight_range(static_cast<std::size_t>(std::max(0, left)),
+                             static_cast<std::size_t>(right));
+    }
+    focus_label(id, role, label);
+}
+
 template <typename Storage>
 void interval_tree(const std::string& id,
                    std::size_t leaf_count,
@@ -521,6 +680,22 @@ void points(const std::string& id, const Points& values) {
     if (std::begin(values) != std::end(values)) {
         auto_scale_view(geometry);
     }
+}
+
+template <typename Points>
+void points_focus(const std::string& id,
+                  const Points& values,
+                  FocusRole role = FocusRole::active,
+                  const std::string& label = {}) {
+    ensure_initialized();
+    const GeometryIDType geometry_id(id);
+    clear_highlights(geometry_id);
+    for (const auto& point : values) {
+        highlight_point(geometry_id, detail::DisplayPoint{
+                                         detail::point_x(point),
+                                         detail::point_y(point)});
+    }
+    focus_label(id, role, label);
 }
 
 template <typename Segments>
