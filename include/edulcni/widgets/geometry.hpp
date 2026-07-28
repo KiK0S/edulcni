@@ -164,6 +164,12 @@ struct ZoomPanState {
 
 class GeometryWidgetBase : public Widget {
 protected:
+    static constexpr double MIN_VIEW_WIDTH = 160.0;
+    static constexpr double MIN_VIEW_HEIGHT = 120.0;
+    static constexpr double MAX_VIEW_WIDTH = 480.0;
+    static constexpr double MAX_VIEW_HEIGHT = 360.0;
+    static constexpr double PIXELS_PER_WORLD_UNIT = 40.0;
+
     std::vector<GeometryElement> elements_;
     bool grid_enabled_ = true;
     double grid_spacing_ = 20.0;
@@ -199,20 +205,30 @@ public:
     void auto_scale(double padding_factor = 0.1) {
         if (!has_data_) return;
         
-        double data_width = max_x_ - min_x_;
-        double data_height = max_y_ - min_y_;
-        
-        if (data_width <= 0 || data_height <= 0) return;
-        
-        double padding_x = data_width * padding_factor;
-        double padding_y = data_height * padding_factor;
-        
-        double view_width = width_ - 2 * padding_x;
-        double view_height = height_ - 2 * padding_y;
+        const double data_width = std::max(0.0, max_x_ - min_x_);
+        const double data_height = std::max(0.0, max_y_ - min_y_);
+        const double padding_multiplier =
+            1.0 + 2.0 * std::max(0.0, padding_factor);
 
-        if (view_width <= 0 || view_height <= 0) return;
-        
-        double scale_val = std::min(view_width / data_width, view_height / data_height);
+        width_ = std::clamp(
+            data_width * padding_multiplier * PIXELS_PER_WORLD_UNIT,
+            MIN_VIEW_WIDTH, MAX_VIEW_WIDTH);
+        height_ = std::clamp(
+            data_height * padding_multiplier * PIXELS_PER_WORLD_UNIT,
+            MIN_VIEW_HEIGHT, MAX_VIEW_HEIGHT);
+
+        double scale_val = std::numeric_limits<double>::max();
+        if (data_width > 0.0) {
+            scale_val = std::min(
+                scale_val, width_ / (data_width * padding_multiplier));
+        }
+        if (data_height > 0.0) {
+            scale_val = std::min(
+                scale_val, height_ / (data_height * padding_multiplier));
+        }
+        if (scale_val == std::numeric_limits<double>::max()) {
+            scale_val = 1.0;
+        }
         
         scale_x_ = scale_val;
         scale_y_ = -scale_val; // Y-axis flipped for mathematical coordinates
@@ -305,6 +321,8 @@ public:
         element.color = color;
         element.stroke_color = boundary_color;
         elements_.push_back(std::move(element));
+        update_bounds(px, py);
+        update_bounds(px + dx, py + dy);
     }
     
     void add_vector(double ox, double oy, double dx, double dy,

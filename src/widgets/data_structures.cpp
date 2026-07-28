@@ -290,10 +290,46 @@ namespace {
         }
         return ss.str();
     }
+
+    double nice_tick_step(double range, int target_ticks = 6) {
+        if (!(range > 0.0)) {
+            return 1.0;
+        }
+        const double rough_step = range / std::max(1, target_ticks);
+        const double magnitude = std::pow(
+            10.0, std::floor(std::log10(rough_step)));
+        const double normalized = rough_step / magnitude;
+        const double nice = normalized <= 1.0 ? 1.0 :
+            (normalized <= 2.0 ? 2.0 : (normalized <= 5.0 ? 5.0 : 10.0));
+        return nice * magnitude;
+    }
+
+    std::string tick_label(double value, double step) {
+        if (std::abs(value) < step * 1e-9) {
+            value = 0.0;
+        }
+        std::ostringstream output;
+        if (step >= 1.0) {
+            output << static_cast<long long>(std::llround(value));
+        } else {
+            const int precision = std::max(
+                0, static_cast<int>(std::ceil(-std::log10(step))));
+            output.setf(std::ios::fixed);
+            output.precision(precision);
+            output << value;
+        }
+        return output.str();
+    }
 }
 
 class LineContainerWidget : public Widget {
 public:
+    static constexpr double MIN_VIEW_WIDTH = 160.0;
+    static constexpr double MIN_VIEW_HEIGHT = 120.0;
+    static constexpr double MAX_VIEW_WIDTH = 480.0;
+    static constexpr double MAX_VIEW_HEIGHT = 360.0;
+    static constexpr double PIXELS_PER_WORLD_UNIT = 40.0;
+
     struct LineState {
         double slope = 0.0;
         double intercept = 0.0;
@@ -344,8 +380,14 @@ public:
     }
 
     void calculate_dimensions() override {
-        width_ = 620;
-        height_ = 380;
+        const double range_width = std::max(0.0, max_x_ - min_x_);
+        const double range_height = std::max(0.0, max_y_ - min_y_);
+        width_ = std::clamp(
+            range_width * PIXELS_PER_WORLD_UNIT,
+            MIN_VIEW_WIDTH, MAX_VIEW_WIDTH);
+        height_ = std::clamp(
+            range_height * PIXELS_PER_WORLD_UNIT,
+            MIN_VIEW_HEIGHT, MAX_VIEW_HEIGHT);
     }
 
     std::unique_ptr<render::Element> render() const override {
@@ -379,6 +421,37 @@ public:
             padding, padding, plot_width, plot_height,
             render::Color::White(), render::Color(210, 210, 210), 1.0
         ));
+
+        const double x_tick_step = nice_tick_step(max_x_ - min_x_);
+        const double y_tick_step = nice_tick_step(max_y_ - min_y_);
+        const render::Color grid_color(228, 231, 235);
+        const render::Color tick_color(100, 106, 116);
+        const double first_x_tick =
+            std::ceil(min_x_ / x_tick_step) * x_tick_step;
+        for (double x = first_x_tick; x <= max_x_ + x_tick_step * 1e-9;
+             x += x_tick_step) {
+            const double screen_x = map_x(x);
+            group->add(std::make_unique<render::Line>(
+                screen_x, padding, screen_x, padding + plot_height,
+                grid_color, 1.0));
+            group->add(std::make_unique<render::Text>(
+                screen_x, padding + plot_height + 8.0,
+                tick_label(x, x_tick_step), "10px Arial",
+                tick_color, "center"));
+        }
+        const double first_y_tick =
+            std::ceil(min_y_ / y_tick_step) * y_tick_step;
+        for (double y = first_y_tick; y <= max_y_ + y_tick_step * 1e-9;
+             y += y_tick_step) {
+            const double screen_y = map_y(y);
+            group->add(std::make_unique<render::Line>(
+                padding, screen_y, padding + plot_width, screen_y,
+                grid_color, 1.0));
+            group->add(std::make_unique<render::Text>(
+                padding - 8.0, screen_y - 6.0,
+                tick_label(y, y_tick_step), "10px Arial",
+                tick_color, "right"));
+        }
 
         // Axes
         if (min_x_ <= 0.0 && max_x_ >= 0.0) {
@@ -448,8 +521,8 @@ public:
 private:
     double min_x_ = -10.0;
     double max_x_ = 10.0;
-    double min_y_ = -10.0;
-    double max_y_ = 10.0;
+    double min_y_ = -1.0;
+    double max_y_ = 1.0;
     std::vector<LineState> lines_;
     std::vector<QueryState> queries_;
 
@@ -488,6 +561,7 @@ private:
         if (std::abs(max_y_ - min_y_) < 1e-9) {
             max_y_ = min_y_ + 1.0;
         }
+        calculate_dimensions();
     }
 };
 

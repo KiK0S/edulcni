@@ -129,6 +129,22 @@ struct has_member_intercept<T,
     : std::true_type {};
 
 template <typename T, typename = void>
+struct has_member_point : std::false_type {};
+
+template <typename T>
+struct has_member_point<T,
+                        std::void_t<decltype(std::declval<const T&>().point)>>
+    : std::true_type {};
+
+template <typename T, typename = void>
+struct has_member_direction : std::false_type {};
+
+template <typename T>
+struct has_member_direction<
+    T, std::void_t<decltype(std::declval<const T&>().direction)>>
+    : std::true_type {};
+
+template <typename T, typename = void>
 struct has_member_x : std::false_type {};
 
 template <typename T>
@@ -885,6 +901,69 @@ void polygon(const std::string& id, const Points& values) {
     }
     if (!display.empty()) {
         draw_polygon(geometry, display);
+        auto_scale_view(geometry);
+    }
+}
+
+template <typename Halfplanes>
+void halfplanes(const std::string& id, const Halfplanes& values) {
+    ensure_initialized();
+    const auto geometry = create_geometry_widget(id, 480.0, 360.0);
+    clear_geometry(geometry);
+    bool any = false;
+    for (const auto& halfplane : values) {
+        using Halfplane = std::decay_t<decltype(halfplane)>;
+        static_assert(
+            detail::has_member_point<Halfplane>::value &&
+                detail::has_member_direction<Halfplane>::value,
+            "halfplanes() values must expose .point and .direction");
+        draw_halfplane(
+            geometry,
+            detail::DisplayPoint{
+                detail::point_x(halfplane.point),
+                detail::point_y(halfplane.point)},
+            detail::DisplayPoint{
+                detail::point_x(halfplane.direction),
+                detail::point_y(halfplane.direction)},
+            "rgba(100, 181, 246, 0.28)", "blue");
+        any = true;
+    }
+    if (any) {
+        auto_scale_view(geometry);
+    }
+}
+
+template <typename Points>
+void points_overlay(const std::string& id, const Points& values,
+                    const std::string& color = "red") {
+    ensure_initialized();
+    const GeometryIDType geometry(id);
+    bool any = false;
+    for (const auto& point : values) {
+        draw_point(
+            geometry,
+            detail::DisplayPoint{
+                detail::point_x(point), detail::point_y(point)},
+            color);
+        any = true;
+    }
+    if (any) {
+        auto_scale_view(geometry);
+    }
+}
+
+template <typename Points>
+void polygon_overlay(const std::string& id, const Points& values) {
+    ensure_initialized();
+    const GeometryIDType geometry(id);
+    std::vector<detail::DisplayPoint> display;
+    for (const auto& point : values) {
+        display.push_back(
+            {detail::point_x(point), detail::point_y(point)});
+    }
+    if (!display.empty()) {
+        draw_polygon(
+            geometry, display, "transparent", "green", 2.0, false);
         auto_scale_view(geometry);
     }
 }
