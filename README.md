@@ -62,12 +62,77 @@ make interactive
 # Build shared library
 make shared
 
+# Build the C++17 live producer library and engine-backed native viewer.
+# ENGINE_ROOT defaults to ../engine-wip.
+make mvp
+
 # Build all examples
 make examples
 
 # Clean build files
 make clean
 ```
+
+### Native live mode
+
+Live mode keeps the existing widget API and streams a complete display frame on
+each `step()`. The viewer stores the received frames in memory and remains open
+after the producer exits.
+
+Instrumented solutions are compiled with the bootstrap header:
+
+```bash
+g++ -std=c++17 -DEDULCNI_ENABLED=1 \
+  -include edulcni/bootstrap.hpp \
+  -I/path/to/edulcni/include solution.cpp \
+  -L/path/to/edulcni/lib -ledulcni -pthread -o solution
+```
+
+The orchestration contract used by Xeppelin is:
+
+```bash
+edulcni-viewer --listen 127.0.0.1 --port 0 --token TOKEN
+# First stdout line: EDULCNI_READY <selected-port>
+
+EDULCNI_HOST=127.0.0.1 \
+EDULCNI_PORT=<selected-port> \
+EDULCNI_TOKEN=TOKEN \
+./solution
+```
+
+`EDULCNI_VIS(expression)` updates existing widgets or the snapshot adapters in
+`edulcni::live`; `EDULCNI_STEP(label)` sends the rendered frame. The active
+bootstrap also captures source locations for each widget update and step. Source
+files are sent once over the authenticated loopback connection so the viewer can
+show the relevant code without reopening paths itself. Without the active
+bootstrap, snippets provide no-op fallback macros and need no Edulcni headers or
+library.
+
+`EDULCNI_VAR(value)` and Xeppelin's lowercase `var(value)` use
+`edulcni::live::visualize`. Standard scalars and containers are detected
+automatically; custom objects may expose an observational
+`edulcni_view() const` method returning a scalar, range, or nested range.
+
+Live widgets retire after three distinct untouched step call sites. Use
+`edulcni::live::pin(id)`, `unpin(id)`, or `remove(id)` to override that
+approximation. Focus is frame-local and its role/description appears when the
+focused element is hovered.
+
+`EDULCNI_PTR(cursor, values, 0)` declares a named tracked cursor. In an active
+build, construction and updates republish the bound object, move its arrow, and
+capture a frame; ordinary builds receive a normal value. Addressable arrays,
+matrices, graphs, trees, segment trees, masks, and point sets share the marker
+anchor model.
+
+Viewer controls are Left/Right for previous/next, Space for play/pause, and
+Home/End for first/latest. Drag the visualization to pan, use the mouse wheel to
+zoom at the pointer, and press `0` to restore the fitted view. Scroll over the
+source code to browse the full file. Widget titles and the source-panel list are
+selectable; the panel defaults to the current step. The native viewer opens
+maximized and can be resized freely.
+The MVP viewer requires engine-wip's native SDL and OpenGL ES build dependencies.
+Browser, recording, interactive-problem, and reconnect modes are intentionally
+outside this path.
 
 ### Your First Visualization
 

@@ -3,5 +3,6 @@ edulcni/build
 edulcni-old
 build
 out/
+lib/*.a
 *_output
 portfolio/

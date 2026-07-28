@@ -85,14 +85,19 @@ public:
             return group;
         }
         
-        // Render left widget
-        auto left_render = left_widget->render();
-        group->add(std::move(left_render));
-        
-        // Render right widget (positioned to the right of the left widget)
-        auto right_render = right_widget->render();
-        right_render->to_right(left_widget->width() + spacing_);
-        group->add(std::move(right_render));
+        auto left = left_widget->build();
+        auto right = right_widget->build();
+        if (left.element) {
+            left.element->to_right(-left.ink_bounds.min_x);
+            left.element->to_bottom(-left.ink_bounds.min_y);
+            group->add(std::move(left.element));
+        }
+        if (right.element) {
+            right.element->to_right(left.layout_size.width + spacing_ -
+                                    right.ink_bounds.min_x);
+            right.element->to_bottom(-right.ink_bounds.min_y);
+            group->add(std::move(right.element));
+        }
         
         return group;
     }

@@ -101,21 +101,21 @@ void SegmentTreeView::update_labels() {
         return;
     }
 
-    std::vector<std::string> labels(values_.size(), "∅");
+    std::vector<std::vector<std::string>> labels(values_.size(), {"-"});
     for (size_t i = 0; i < values_.size(); ++i) {
         if (!active_[i] || leaf_count_ == 0) {
             continue;
         }
 
         const auto& range = ranges_[i];
-        std::string label = "[" + std::to_string(range.first) + "," + std::to_string(range.second) + "]";
+        labels[i] = {"[" + std::to_string(range.first) + ", " +
+                     std::to_string(range.second) + "]"};
         if (!values_[i].empty()) {
-            label += ": " + values_[i];
+            labels[i].push_back(values_[i]);
         }
-        labels[i] = std::move(label);
     }
 
-    widget_->set_vertex_labels(labels);
+    widget_->set_vertex_label_lines(labels);
 }
 
 void SegmentTreeView::set_value(size_t node_index, const std::string& value) {
@@ -555,4 +555,3 @@ void LineContainerView::clear_highlights() {
 }
 
 } // namespace edulcni
-

@@ -7,21 +7,21 @@
 #include <vector>
 #include <map>
 #include <memory>
+#include "edulcni/core/widget.hpp"
 
 namespace edulcni {
 namespace internal {
 
-class Widget;
-
 enum class LayoutStrategy {
-    VerticalStack,    // Stack widgets vertically (default)
+    VerticalStack,    // Stack widgets vertically
     HorizontalStack,  // Stack widgets horizontally
     Grid,            // Arrange in a grid layout
-    Free             // No automatic layout (manual positioning)
+    Free,            // No automatic layout (manual positioning)
+    Flow             // Pack widgets into rows, wrapping when needed (default)
 };
 
 struct LayoutConfig {
-    LayoutStrategy strategy = LayoutStrategy::VerticalStack;
+    LayoutStrategy strategy = LayoutStrategy::Flow;
     double canvas_width = 800.0;
     double canvas_height = 600.0;
     double margin = 20.0;       // Margin from canvas edges
@@ -44,15 +44,19 @@ private:
     
     // Calculate layout for vertical stack
     std::map<std::string, WidgetLayout> calculate_vertical_layout(
-        const std::map<std::string, std::unique_ptr<Widget>>& widgets) const;
+        const std::map<std::string, MeasuredElement>& widgets) const;
     
     // Calculate layout for horizontal stack  
     std::map<std::string, WidgetLayout> calculate_horizontal_layout(
-        const std::map<std::string, std::unique_ptr<Widget>>& widgets) const;
+        const std::map<std::string, MeasuredElement>& widgets) const;
     
     // Calculate layout for grid
     std::map<std::string, WidgetLayout> calculate_grid_layout(
-        const std::map<std::string, std::unique_ptr<Widget>>& widgets) const;
+        const std::map<std::string, MeasuredElement>& widgets) const;
+
+    // Pack widgets left-to-right and wrap them into rows
+    std::map<std::string, WidgetLayout> calculate_flow_layout(
+        const std::map<std::string, MeasuredElement>& widgets) const;
 
 public:
     LayoutManager() = default;
@@ -64,7 +68,7 @@ public:
     
     // Calculate positions for all non-contained widgets
     std::map<std::string, WidgetLayout> calculate_layout(
-        const std::map<std::string, std::unique_ptr<Widget>>& widgets) const;
+        const std::map<std::string, MeasuredElement>& widgets) const;
     
     // Apply calculated layout to widgets
     void apply_layout(

@@ -174,9 +174,8 @@ private:
 // Utility helpers
 // -----------------------------------------------------------------------------
 
-inline void reset_layout(LayoutStrategy strategy = LayoutStrategy::VerticalStack) {
+inline void reset_layout(LayoutStrategy strategy = LayoutStrategy::Flow) {
     set_layout_strategy(strategy);
 }
 
 } // namespace edulcni
-

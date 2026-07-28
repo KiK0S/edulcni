@@ -108,6 +108,7 @@ struct GeometryElement {
     Type type;
     std::vector<double> data;
     std::string color;
+    std::string base_color;
     std::string stroke_color;
     double stroke_width;
     bool highlighted;
@@ -239,6 +240,7 @@ public:
         GeometryElement element(GeometryElement::Type::POINT);
         element.data = {x, y, radius};
         element.color = color;
+        element.base_color = color;
         element.label = label;
         elements_.push_back(std::move(element));
         update_bounds(x, y);
@@ -335,8 +337,48 @@ public:
     
     void clear_highlights() {
         for (auto& element : elements_) {
+            if (element.highlighted && !element.base_color.empty()) {
+                element.color = element.base_color;
+            }
             element.highlighted = false;
         }
+    }
+
+    void clear_focus_highlights() override {
+        clear_highlights();
+    }
+
+    std::optional<render::Bounds> anchor_bounds(
+        const ElementAddress& address) const override {
+        if (address.kind != ElementAddressKind::Index || address.first < 0) {
+            return std::nullopt;
+        }
+        int point_index = 0;
+        for (const auto& element : elements_) {
+            if (element.type != GeometryElement::Type::POINT ||
+                element.data.size() < 2) {
+                continue;
+            }
+            if (point_index++ != address.first) {
+                continue;
+            }
+            double final_scale_x = scale_x_;
+            double final_scale_y = scale_y_;
+            double final_origin_x = origin_x_;
+            double final_origin_y = origin_y_;
+            if (zoom_pan_.enabled) {
+                final_scale_x *= zoom_pan_.scale_x;
+                final_scale_y *= zoom_pan_.scale_y;
+                final_origin_x += zoom_pan_.offset_x;
+                final_origin_y += zoom_pan_.offset_y;
+            }
+            const double x =
+                final_origin_x + element.data[0] * final_scale_x;
+            const double y =
+                final_origin_y + element.data[1] * final_scale_y;
+            return render::Bounds::from_rect(x - 8.0, y - 8.0, 16.0, 16.0);
+        }
+        return std::nullopt;
     }
     
     void clear_all_elements() {
@@ -474,4 +516,4 @@ void highlight_point(const GeometryIDType& widget_id, const PointType& point,
 
 } // namespace edulcni
 
-#endif // EDULCNI_WIDGETS_GEOMETRY_HPP 
+#endif // EDULCNI_WIDGETS_GEOMETRY_HPP

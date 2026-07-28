@@ -13,6 +13,7 @@
 #include "edulcni/core/widget.hpp"
 #include "edulcni/core/state.hpp"
 #include "edulcni/core/render.hpp"
+#include "edulcni/core/measurement.hpp"
 #include "edulcni/utils/to_string.hpp"
 
 namespace edulcni {
@@ -38,6 +39,25 @@ protected:
     static constexpr double CELL_WIDTH = 60;
     static constexpr double CELL_HEIGHT = 40;
     static constexpr double PADDING = 5;
+
+    std::vector<double> column_widths() const {
+        const auto values = get_display_values();
+        std::size_t column_count = 0;
+        for (const auto& row : values) {
+            column_count = std::max(column_count, row.size());
+        }
+        std::vector<double> widths(column_count, CELL_WIDTH);
+        render::LabeledBoxStyle style;
+        style.minimum_size = {CELL_WIDTH, CELL_HEIGHT};
+        for (const auto& row : values) {
+            for (std::size_t column = 0; column < row.size(); ++column) {
+                widths[column] = std::max(
+                    widths[column],
+                    render::layout_labeled_box({row[column]}, style).size.width);
+            }
+        }
+        return widths;
+    }
     
     
 public:
@@ -50,17 +70,59 @@ public:
     void clear_highlights() {
         highlights_.clear();
     }
+
+    void clear_focus_highlights() override {
+        clear_highlights();
+    }
     
     virtual size_t num_rows() const = 0;
     virtual size_t num_cols() const = 0;
     virtual std::vector<std::vector<std::string>> get_display_values() const = 0;
+
+    std::optional<render::Bounds> anchor_bounds(
+        const ElementAddress& address) const override {
+        if (address.kind != ElementAddressKind::Cell) {
+            return std::nullopt;
+        }
+        const auto values = get_display_values();
+        const int row = address.first;
+        const int column = address.second;
+        if (row < 0 || row >= static_cast<int>(values.size()) ||
+            column < 0 || column >= static_cast<int>(values[row].size())) {
+            return std::nullopt;
+        }
+        const auto widths = column_widths();
+        double x = 0.0;
+        for (int current = 0; current < column; ++current) {
+            x += widths[current] + PADDING;
+        }
+        const double y = row * (CELL_HEIGHT + PADDING);
+        return render::Bounds::from_rect(
+            x, y, widths[column], CELL_HEIGHT);
+    }
     
     // Calculate dimensions based on matrix size
     void calculate_dimensions() override {
-        rows_ = num_rows();
-        cols_ = num_cols();
-        width_ = cols_ > 0 ? cols_ * (CELL_WIDTH + PADDING) - PADDING : CELL_WIDTH;
-        height_ = rows_ > 0 ? rows_ * (CELL_HEIGHT + PADDING) - PADDING : CELL_HEIGHT;
+        const auto values = get_display_values();
+        rows_ = values.size();
+        cols_ = 0;
+        for (const auto& row : values) cols_ = std::max(cols_, row.size());
+        std::vector<double> column_widths(cols_, CELL_WIDTH);
+        render::LabeledBoxStyle style;
+        style.minimum_size = {CELL_WIDTH, CELL_HEIGHT};
+        for (const auto& row : values) {
+            for (std::size_t column = 0; column < row.size(); ++column) {
+                column_widths[column] = std::max(
+                    column_widths[column],
+                    render::layout_labeled_box({row[column]}, style).size.width);
+            }
+        }
+        width_ = 0.0;
+        for (double width : column_widths) width_ += width;
+        if (cols_ > 1) width_ += static_cast<double>(cols_ - 1) * PADDING;
+        height_ = rows_ > 0
+            ? rows_ * CELL_HEIGHT + static_cast<double>(rows_ - 1) * PADDING
+            : 0.0;
     }
     
     // Generate rendering instructions for the matrix
@@ -71,10 +133,27 @@ public:
         // Create a group to hold all elements
         auto group = std::make_unique<render::Group>();
         
-        // Render each cell
+        std::size_t column_count = 0;
+        for (const auto& row : values) column_count = std::max(column_count, row.size());
+        std::vector<double> column_widths(column_count, CELL_WIDTH);
+        render::LabeledBoxStyle style;
+        style.minimum_size = {CELL_WIDTH, CELL_HEIGHT};
+        for (const auto& row : values) {
+            for (std::size_t column = 0; column < row.size(); ++column) {
+                column_widths[column] = std::max(
+                    column_widths[column],
+                    render::layout_labeled_box({row[column]}, style).size.width);
+            }
+        }
+        std::vector<double> column_x(column_count, 0.0);
+        for (std::size_t column = 1; column < column_count; ++column) {
+            column_x[column] = column_x[column - 1] +
+                column_widths[column - 1] + PADDING;
+        }
+
         for (size_t i = 0; i < values.size(); i++) {
             for (size_t j = 0; j < values[i].size(); j++) {
-                double x = j * (CELL_WIDTH + PADDING);
+                double x = column_x[j];
                 double y = i * (CELL_HEIGHT + PADDING);
                 
                 // Create a cell group
@@ -87,14 +166,15 @@ public:
                 }
                 
                 cell_group->add(std::make_unique<render::Rectangle>(
-                    0, 0, CELL_WIDTH, CELL_HEIGHT, 
+                    0, 0, column_widths[j], CELL_HEIGHT,
                     bgColor, render::Color::Black(), 1.0
                 ));
                 
                 // Cell value
                 cell_group->add(std::make_unique<render::Text>(
-                    CELL_WIDTH / 2, CELL_HEIGHT / 2, 
-                    values[i][j], "14px Arial", render::Color::Black(), "center"
+                    column_widths[j] / 2,
+                    render::layout_labeled_box({values[i][j]}, style).line_y.front(),
+                    values[i][j], style.text_style, render::Color::Black()
                 ));
                 
                 // Add cell to main group
@@ -126,7 +206,9 @@ public:
     }
     
     size_t num_cols() const override {
-        return data_.empty() ? 0 : data_[0].size();
+        size_t columns = 0;
+        for (const auto& row : data_) columns = std::max(columns, row.size());
+        return columns;
     }
     
     std::vector<std::vector<std::string>> get_display_values() const override {

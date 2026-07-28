@@ -5,6 +5,7 @@
 #include "edulcni/core/widget.hpp"
 #include "edulcni/core/state.hpp"
 #include "edulcni/core/render.hpp"
+#include "edulcni/core/measurement.hpp"
 
 namespace edulcni {
 
@@ -52,10 +53,12 @@ public:
     
     // Calculate dimensions based on text content
     void calculate_dimensions() override {
-        // Rough calculation: 8 pixels per character plus padding
-        double text_width = text_.length() * 8 + PADDING * 2;
-        width_ = std::max(text_width, MIN_WIDTH);
-        height_ = MIN_HEIGHT;
+        render::LabeledBoxStyle style;
+        style.minimum_size = {MIN_WIDTH, MIN_HEIGHT};
+        style.padding = {PADDING, PADDING, PADDING, PADDING};
+        const auto layout = render::layout_labeled_box({text_}, style);
+        width_ = layout.size.width;
+        height_ = layout.size.height;
     }
     
     // Generate rendering instructions for the button
@@ -67,15 +70,19 @@ public:
             render::Color::Highlight() : 
             render::Color(220, 220, 220); // Light gray for button
             
+        render::LabeledBoxStyle style;
+        style.minimum_size = {MIN_WIDTH, MIN_HEIGHT};
+        style.padding = {PADDING, PADDING, PADDING, PADDING};
+        const auto layout = render::layout_labeled_box({text_}, style);
         group->add(std::make_unique<render::Rectangle>(
-            0, 0, width_, height_,
+            0, 0, layout.size.width, layout.size.height,
             bg_color, render::Color::Black(), 2.0
         ));
         
         // Button text
         group->add(std::make_unique<render::Text>(
-            width_ / 2, height_ / 2,
-            text_, "14px Arial", render::Color::Black(), "center"
+            layout.size.width / 2, layout.line_y.front(), text_,
+            style.text_style, render::Color::Black()
         ));
         
         return group;

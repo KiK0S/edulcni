@@ -8,18 +8,19 @@
 #include "edulcni/core/events.hpp"
 #include "edulcni/core/layout.hpp"
 #include "edulcni/widgets.hpp"
+#include "edulcni/live.hpp"
+#include "edulcni/debug.hpp"
 #include <stdexcept>
 #include "build_info.hpp"
 
 namespace edulcni {
+    using live::value;
+
     // Core functions
     inline void initialize(const std::string& output_dir) {
-        std::cout << "Initializing edulcni with output directory: " << output_dir << std::endl;
         internal::State::instance().initialize(output_dir);
     }
     inline void step() {
-        std::cout << "Stepping edulcni" << std::endl;
-        
         // Check if interactive mode is enabled
         auto& interactive_state = internal::InteractiveState::instance();
         if (interactive_state.is_interactive_mode()) {
@@ -29,15 +30,12 @@ namespace edulcni {
         }
     }
     inline void alert(const std::string& message) {
-        std::cout << "Alerting edulcni with message: " << message << std::endl;
         internal::State::instance().alert(message);
     }
     inline void delay(int delay_ms) {
-        std::cout << "Delaying edulcni for " << delay_ms << "ms" << std::endl;
         internal::State::instance().delay(delay_ms);
     }
     inline void console(const std::string& message, const std::string& type) {
-        std::cout << "Logging message: " << message << " with type: " << type << std::endl;
         internal::State::instance().console(message, type);
     }
     
