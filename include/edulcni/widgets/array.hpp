@@ -51,7 +51,20 @@ protected:
     // Constants for layout
     static constexpr double CELL_WIDTH = 60;
     static constexpr double CELL_HEIGHT = 40;
+    static constexpr double INDEX_HEIGHT = 16;
     static constexpr double PADDING = 5;
+
+    std::vector<double> cell_widths() const {
+        const auto values = get_display_values();
+        std::vector<double> widths;
+        widths.reserve(values.size());
+        render::LabeledBoxStyle style;
+        style.minimum_size = {CELL_WIDTH, CELL_HEIGHT};
+        for (const auto& value : values) {
+            widths.push_back(render::layout_labeled_box({value}, style).size.width);
+        }
+        return widths;
+    }
     
 public:
     ArrayWidgetBase(std::string id) : Widget(std::move(id)) {}
@@ -63,6 +76,10 @@ public:
     void clear_highlights() {
         highlights_.clear();
     }
+
+    void clear_focus_highlights() override {
+        clear_highlights();
+    }
     
     virtual size_t size() const = 0;
     virtual std::vector<std::string> get_display_values() const = 0;
@@ -70,16 +87,41 @@ public:
     // Calculate dimensions based on array size
     void calculate_dimensions() override {
         const auto values = get_display_values();
+        const auto widths = cell_widths();
         width_ = 0.0;
-        height_ = values.empty() ? 0.0 : CELL_HEIGHT;
-        render::LabeledBoxStyle style;
-        style.minimum_size = {CELL_WIDTH, CELL_HEIGHT};
-        for (const auto& value : values) {
-            width_ += render::layout_labeled_box({value}, style).size.width;
-        }
+        height_ = values.empty() ? 0.0 : CELL_HEIGHT + INDEX_HEIGHT;
+        for (const double width : widths) width_ += width;
         if (values.size() > 1) {
             width_ += static_cast<double>(values.size() - 1) * PADDING;
         }
+    }
+
+    std::optional<render::Bounds> anchor_bounds(
+        const ElementAddress& address) const override {
+        if (address.kind != ElementAddressKind::Index) {
+            return std::nullopt;
+        }
+        const auto widths = cell_widths();
+        const int index = address.first;
+        double x = 0.0;
+        if (index == -1) {
+            return render::Bounds::from_rect(
+                -PADDING, 0.0, PADDING, CELL_HEIGHT);
+        }
+        if (index == static_cast<int>(widths.size())) {
+            for (double width : widths) x += width + PADDING;
+            x -= widths.empty() ? 0.0 : PADDING;
+            return render::Bounds::from_rect(
+                x, 0.0, PADDING, CELL_HEIGHT);
+        }
+        if (index < 0 || index >= static_cast<int>(widths.size())) {
+            return std::nullopt;
+        }
+        for (int current = 0; current < index; ++current) {
+            x += widths[current] + PADDING;
+        }
+        return render::Bounds::from_rect(
+            x, 0.0, widths[index], CELL_HEIGHT);
     }
     
     // Generate rendering instructions for the array
@@ -116,6 +158,14 @@ public:
                 layout.size.width / 2, layout.line_y.front(), values[i],
                 style.text_style, render::Color::Black()
             ));
+
+            render::TextStyle index_style;
+            index_style.font_size = 10.0;
+            index_style.horizontal_align = render::HorizontalAlign::Center;
+            index_style.vertical_align = render::VerticalAlign::Top;
+            cell_group->add(std::make_unique<render::Text>(
+                layout.size.width / 2, CELL_HEIGHT + 3.0,
+                std::to_string(i), index_style, render::Color(125, 132, 145)));
             
             // Add cell to main group
             group->add(std::move(cell_group));

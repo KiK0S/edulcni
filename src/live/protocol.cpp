@@ -136,6 +136,17 @@ std::vector<std::uint8_t> encode_frame(const DisplayFrame& frame) {
         writer.value(widget.max_x);
         writer.value(widget.max_y);
     }
+    const auto interaction_count =
+        static_cast<std::uint32_t>(frame.interaction_regions.size());
+    writer.value(interaction_count);
+    for (const auto& region : frame.interaction_regions) {
+        writer.string(region.widget_id);
+        writer.value(region.min_x);
+        writer.value(region.min_y);
+        writer.value(region.max_x);
+        writer.value(region.max_y);
+        writer.string(region.tooltip);
+    }
     return writer.finish();
 }
 
@@ -226,6 +237,26 @@ bool decode_packet(const std::vector<std::uint8_t>& bytes,
                     return false;
                 }
                 frame.widgets.push_back(std::move(widget));
+            }
+            std::uint32_t interaction_count = 0;
+            if (!reader.value(interaction_count)) {
+                error = "truncated frame interaction count";
+                return false;
+            }
+            frame.interaction_regions.clear();
+            frame.interaction_regions.reserve(interaction_count);
+            for (std::uint32_t i = 0; i < interaction_count; ++i) {
+                DisplayFrame::InteractionRegion region;
+                if (!reader.string(region.widget_id) ||
+                    !reader.value(region.min_x) ||
+                    !reader.value(region.min_y) ||
+                    !reader.value(region.max_x) ||
+                    !reader.value(region.max_y) ||
+                    !reader.string(region.tooltip)) {
+                    error = "truncated frame interaction region";
+                    return false;
+                }
+                frame.interaction_regions.push_back(std::move(region));
             }
             break;
         }

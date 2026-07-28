@@ -9,7 +9,7 @@
 namespace edulcni {
 namespace live {
 
-constexpr std::uint32_t kProtocolVersion = 2;
+constexpr std::uint32_t kProtocolVersion = 3;
 constexpr std::uint32_t kMaximumPacketSize = 64u * 1024u * 1024u;
 
 enum class PacketKind : std::uint8_t {

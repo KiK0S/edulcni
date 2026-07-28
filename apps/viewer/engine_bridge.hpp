@@ -21,7 +21,6 @@ struct ViewerLayout {
     float footer_label_y = 0.0f;
     float footer_line_y = 0.0f;
     float footer_controls_y = 0.0f;
-    float footer_status_y = 0.0f;
 };
 
 struct DisplayTransform {
@@ -46,6 +45,12 @@ bool contains(const live::DisplayFrame::Widget& widget,
               const DisplayTransform& transform,
               double x,
               double y);
+const live::DisplayFrame::InteractionRegion* interaction_region_at(
+    const live::DisplayFrame& frame,
+    const DisplayViewport& viewport,
+    const DisplayTransform& transform,
+    double x,
+    double y);
 
 ViewerLayout calculate_viewer_layout(float width, float height);
 

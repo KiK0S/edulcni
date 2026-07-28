@@ -3,10 +3,12 @@
  */
 #pragma once
 
+#include <cstdint>
 #include <string>
 #include <vector>
 #include <map>
 #include <memory>
+#include <set>
 #include <stdexcept>
 #include <utility>
 #include "edulcni/core/frame.hpp"
@@ -27,8 +29,17 @@ private:
     std::vector<Frame> frames_;
     std::map<std::string, std::unique_ptr<Widget>> widgets_;
     std::map<std::string, live::SourceLocation> widget_sources_;
+    struct WidgetRetention {
+        bool active = true;
+        bool touched = false;
+        bool pinned = false;
+        std::set<std::string> later_step_sites;
+    };
+    std::map<std::string, WidgetRetention> widget_retention_;
     std::string output_dir_;
     bool initialized_ = false;
+    bool live_mode_ = false;
+    std::uint64_t source_less_step_ = 0;
     bool export_on_destroy_ = false;
     LayoutManager layout_manager_;
     
@@ -68,6 +79,9 @@ public:
         frames_.clear();
         widgets_.clear();
         widget_sources_.clear();
+        widget_retention_.clear();
+        live_mode_ = false;
+        source_less_step_ = 0;
         initialized_ = true;
     }
 
@@ -80,6 +94,9 @@ public:
         frames_.clear();
         widgets_.clear();
         widget_sources_.clear();
+        widget_retention_.clear();
+        live_mode_ = true;
+        source_less_step_ = 0;
         initialized_ = true;
     }
 
@@ -104,14 +121,38 @@ public:
               live::SourceLocation source = {}) {
         _assert_initialized();
 
+        std::string step_site;
+        if (!source.empty()) {
+            step_site = source.file + ":" + std::to_string(source.line);
+        } else {
+            step_site = "<source-less>:" + std::to_string(++source_less_step_);
+        }
+        for (auto& [id, retention] : widget_retention_) {
+            if (retention.touched) {
+                retention.active = true;
+                retention.later_step_sites.clear();
+            } else if (live_mode_ && retention.active && !retention.pinned) {
+                retention.later_step_sites.insert(step_site);
+                if (retention.later_step_sites.size() >= 3) {
+                    retention.active = false;
+                }
+            }
+        }
+
         std::map<std::string, MeasuredElement> measured_widgets;
         for (const auto& [id, widget] : widgets_) {
-            if (!widget->is_contained()) {
+            const auto retention = widget_retention_.find(id);
+            const bool active =
+                retention == widget_retention_.end() || retention->second.active;
+            if (active && !widget->is_contained()) {
                 auto measured = widget->build();
                 if (measured.element) {
                     constexpr double title_height = 24.0;
                     const auto content_bounds = measured.ink_bounds;
                     measured.element->to_bottom(title_height);
+                    for (auto& region : measured.interaction_regions) {
+                        region.bounds.translate(0.0, title_height);
+                    }
                     auto titled = std::make_unique<render::Group>();
                     render::TextStyle title_style;
                     title_style.font_size = 14.0;
@@ -149,6 +190,11 @@ public:
             const double slot_y = widget->y();
             measured.element->to_right(slot_x - measured.ink_bounds.min_x);
             measured.element->to_bottom(slot_y - measured.ink_bounds.min_y);
+            for (auto& region : measured.interaction_regions) {
+                region.bounds.translate(
+                    slot_x - measured.ink_bounds.min_x,
+                    slot_y - measured.ink_bounds.min_y);
+            }
             const auto source_iterator = widget_sources_.find(id);
             frame.add_widget_state(
                 id,
@@ -156,7 +202,8 @@ public:
                 widget_title(id),
                 source_iterator == widget_sources_.end()
                     ? live::SourceLocation{}
-                    : source_iterator->second);
+                    : source_iterator->second,
+                std::move(measured.interaction_regions));
         }
         
         frames_.push_back(std::move(frame));
@@ -164,6 +211,13 @@ public:
         if (live::enabled()) {
             live::Client::instance().send_frame(
                 frames_.back().to_display_frame(label, std::move(source)));
+        }
+
+        for (auto& [id, widget] : widgets_) {
+            widget->clear_transient_state();
+        }
+        for (auto& [id, retention] : widget_retention_) {
+            retention.touched = false;
         }
     
         #ifdef __EMSCRIPTEN__
@@ -174,7 +228,7 @@ public:
     template<typename WidgetT, typename... Args>
     WidgetT* get_or_create_widget(const std::string& id, Args&&... args) {
         _assert_initialized();
-        note_widget_source(id);
+        touch_widget(id);
         
         auto it = widgets_.find(id);
         if (it != widgets_.end()) {
@@ -196,7 +250,6 @@ public:
     template<typename WidgetBaseT>
     WidgetBaseT* get_widget_typed(const std::string& id) {
         _assert_initialized();
-        note_widget_source(id);
         
         auto it = widgets_.find(id);
         if (it != widgets_.end()) {
@@ -208,7 +261,6 @@ public:
 
     Widget* get_widget(const std::string& id) {
         _assert_initialized();
-        note_widget_source(id);
         
         auto it = widgets_.find(id);
         if (it != widgets_.end()) {
@@ -225,6 +277,31 @@ public:
         if (it != widgets_.end()) {
             widgets_.erase(it);
         }
+        widget_sources_.erase(id);
+        widget_retention_.erase(id);
+    }
+
+    void touch_widget(const std::string& id) {
+        _assert_initialized();
+        auto& retention = widget_retention_[id];
+        retention.active = true;
+        retention.touched = true;
+        retention.later_step_sites.clear();
+        note_widget_source(id);
+        const auto widget = widgets_.find(id);
+        if (widget != widgets_.end() &&
+            !widget->second->container_id().empty() &&
+            widget->second->container_id() != id) {
+            touch_widget(widget->second->container_id());
+        }
+    }
+
+    void pin_widget(const std::string& id, bool pinned = true) {
+        _assert_initialized();
+        auto& retention = widget_retention_[id];
+        retention.pinned = pinned;
+        retention.active = true;
+        retention.later_step_sites.clear();
     }
     
     const std::vector<Frame>& frames() const {

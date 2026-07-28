@@ -122,6 +122,10 @@ struct Bounds {
         return Bounds{x, y, x, y};
     }
 
+    static Bounds from_rect(double x, double y, double width, double height) {
+        return Bounds{x, y, x + width, y + height};
+    }
+
     bool is_empty() const {
         return min_x > max_x || min_y > max_y;
     }

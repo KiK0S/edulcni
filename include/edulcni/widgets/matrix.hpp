@@ -39,6 +39,25 @@ protected:
     static constexpr double CELL_WIDTH = 60;
     static constexpr double CELL_HEIGHT = 40;
     static constexpr double PADDING = 5;
+
+    std::vector<double> column_widths() const {
+        const auto values = get_display_values();
+        std::size_t column_count = 0;
+        for (const auto& row : values) {
+            column_count = std::max(column_count, row.size());
+        }
+        std::vector<double> widths(column_count, CELL_WIDTH);
+        render::LabeledBoxStyle style;
+        style.minimum_size = {CELL_WIDTH, CELL_HEIGHT};
+        for (const auto& row : values) {
+            for (std::size_t column = 0; column < row.size(); ++column) {
+                widths[column] = std::max(
+                    widths[column],
+                    render::layout_labeled_box({row[column]}, style).size.width);
+            }
+        }
+        return widths;
+    }
     
     
 public:
@@ -51,10 +70,36 @@ public:
     void clear_highlights() {
         highlights_.clear();
     }
+
+    void clear_focus_highlights() override {
+        clear_highlights();
+    }
     
     virtual size_t num_rows() const = 0;
     virtual size_t num_cols() const = 0;
     virtual std::vector<std::vector<std::string>> get_display_values() const = 0;
+
+    std::optional<render::Bounds> anchor_bounds(
+        const ElementAddress& address) const override {
+        if (address.kind != ElementAddressKind::Cell) {
+            return std::nullopt;
+        }
+        const auto values = get_display_values();
+        const int row = address.first;
+        const int column = address.second;
+        if (row < 0 || row >= static_cast<int>(values.size()) ||
+            column < 0 || column >= static_cast<int>(values[row].size())) {
+            return std::nullopt;
+        }
+        const auto widths = column_widths();
+        double x = 0.0;
+        for (int current = 0; current < column; ++current) {
+            x += widths[current] + PADDING;
+        }
+        const double y = row * (CELL_HEIGHT + PADDING);
+        return render::Bounds::from_rect(
+            x, y, widths[column], CELL_HEIGHT);
+    }
     
     // Calculate dimensions based on matrix size
     void calculate_dimensions() override {

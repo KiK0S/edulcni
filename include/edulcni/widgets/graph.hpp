@@ -855,6 +855,27 @@ public:
             edge.highlighted = false;
         }
     }
+
+    void clear_focus_highlights() override {
+        clear_highlights();
+    }
+
+    std::optional<render::Bounds> anchor_bounds(
+        const ElementAddress& address) const override {
+        if (address.kind != ElementAddressKind::Index) {
+            return std::nullopt;
+        }
+        for (const auto& vertex : vertices_) {
+            if (vertex.id == address.first) {
+                return render::Bounds::from_rect(
+                    vertex.x - vertex.size.width / 2.0,
+                    vertex.y - vertex.size.height / 2.0,
+                    vertex.size.width,
+                    vertex.size.height);
+            }
+        }
+        return std::nullopt;
+    }
     
     // Calculate dimensions based on vertex positions
     void calculate_dimensions() override {

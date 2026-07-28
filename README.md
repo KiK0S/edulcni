@@ -108,6 +108,22 @@ show the relevant code without reopening paths itself. Without the active
 bootstrap, snippets provide no-op fallback macros and need no Edulcni headers or
 library.
 
+`EDULCNI_VAR(value)` and Xeppelin's lowercase `var(value)` use
+`edulcni::live::visualize`. Standard scalars and containers are detected
+automatically; custom objects may expose an observational
+`edulcni_view() const` method returning a scalar, range, or nested range.
+
+Live widgets retire after three distinct untouched step call sites. Use
+`edulcni::live::pin(id)`, `unpin(id)`, or `remove(id)` to override that
+approximation. Focus is frame-local and its role/description appears when the
+focused element is hovered.
+
+`EDULCNI_PTR(cursor, values, 0)` declares a named tracked cursor. In an active
+build, construction and updates republish the bound object, move its arrow, and
+capture a frame; ordinary builds receive a normal value. Addressable arrays,
+matrices, graphs, trees, segment trees, masks, and point sets share the marker
+anchor model.
+
 Viewer controls are Left/Right for previous/next, Space for play/pause, and
 Home/End for first/latest. Drag the visualization to pan, use the mouse wheel to
 zoom at the pointer, and press `0` to restore the fitted view. Scroll over the

@@ -5,3 +5,4 @@
 #include "edulcni/live/display_frame.hpp"
 #include "edulcni/live/protocol.hpp"
 #include "edulcni/live/source.hpp"
+#include "edulcni/live/tracked.hpp"

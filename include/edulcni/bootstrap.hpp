@@ -28,6 +28,9 @@
 #ifdef EDULCNI_WRITE
 #undef EDULCNI_WRITE
 #endif
+#ifdef EDULCNI_PTR
+#undef EDULCNI_PTR
+#endif
 
 #define EDULCNI_VIS(expression)                                                \
     do {                                                                      \
@@ -63,5 +66,15 @@
 #define EDULCNI_WRITE(...)                                                   \
     ::edulcni::debug::write(                                                 \
         std::cout, #__VA_ARGS__, __FILE__, __LINE__, __VA_ARGS__)
+
+#define EDULCNI_PTR(name, object, initial)                                   \
+    auto name = ::edulcni::live::make_tracked_position(                      \
+        #name, #object, object, initial, __FILE__, __LINE__)
+
+#else
+
+#ifndef EDULCNI_PTR
+#define EDULCNI_PTR(name, object, initial) auto name = (initial)
+#endif
 
 #endif

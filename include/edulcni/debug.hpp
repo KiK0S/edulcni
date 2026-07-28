@@ -133,15 +133,7 @@ void visualize_one(const std::string& name,
                    const char* file,
                    std::uint32_t line) {
     live::SourceScope source(file, line, name.c_str());
-    if constexpr (is_range<T>::value) {
-        std::vector<std::string> rendered;
-        for (const auto& element : value) {
-            rendered.push_back(render_value(element));
-        }
-        live::array(name, rendered);
-    } else {
-        live::value(name, value);
-    }
+    live::visualize(name, value);
 }
 
 template <typename Iterator>

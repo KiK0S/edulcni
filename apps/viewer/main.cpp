@@ -92,6 +92,7 @@ public:
         append_canvas_mask(frame);
         append_source_panel(frame);
         append_footer(frame);
+        append_tooltip(frame);
     }
 
 private:
@@ -167,6 +168,14 @@ private:
     }
 
     void handle_pointer(const engine::InputEvent& event) {
+        if (event.kind == engine::InputKind::PointerMove ||
+            event.kind == engine::InputKind::PointerDown ||
+            event.kind == engine::InputKind::PointerUp ||
+            event.kind == engine::InputKind::Scroll) {
+            pointer_x_ = event.x;
+            pointer_y_ = event.y;
+            pointer_known_ = true;
+        }
         if (event.kind == engine::InputKind::PointerDown) {
             for (const auto& target : panel_targets_) {
                 if (event.x >= target.x && event.x <= target.x + target.width &&
@@ -468,8 +477,6 @@ private:
         engine::add_text(frame.ui, position, layout_.width - 32.0f,
                          layout_.footer_controls_y, 15.0f, accent,
                          engine::UITextAlign::Right);
-        engine::add_text(frame.ui, server_.status(), 32.0f,
-                         layout_.footer_status_y, 13.0f, muted);
         if (!label.empty()) {
             engine::add_text(
                              frame.ui, label,
@@ -477,6 +484,57 @@ private:
                              layout_.footer_label_y, 16.0f,
                              muted, engine::UITextAlign::Center);
         }
+    }
+
+    void append_tooltip(engine::Frame& frame) const {
+        if (!pointer_known_ || frames_.empty() || dragging_) {
+            return;
+        }
+        const auto* region = edulcni::viewer::interaction_region_at(
+            frames_[current_], layout_.canvas, current_transform(),
+            pointer_x_, pointer_y_);
+        if (region == nullptr) {
+            return;
+        }
+
+        constexpr float font_size = 13.0f;
+        constexpr float horizontal_padding = 10.0f;
+        constexpr float vertical_padding = 7.0f;
+        constexpr float screen_margin = 8.0f;
+        constexpr float pointer_gap = 12.0f;
+        constexpr float estimated_character_width = 7.2f;
+        const float maximum_width = std::max(
+            1.0f, std::min(420.0f, layout_.width - 2.0f * screen_margin));
+        const std::size_t maximum_characters = static_cast<std::size_t>(
+            std::max(1.0f, std::floor(
+                (maximum_width - 2.0f * horizontal_padding) /
+                estimated_character_width)));
+        const std::string text = shortened(
+            region->tooltip, maximum_characters);
+        const float width = std::min(
+            maximum_width,
+            static_cast<float>(text.size()) * estimated_character_width +
+                2.0f * horizontal_padding);
+        const float height = font_size + 2.0f * vertical_padding;
+        float x = static_cast<float>(pointer_x_) + pointer_gap;
+        float y = static_cast<float>(pointer_y_) - height - pointer_gap;
+        if (y < screen_margin) {
+            y = static_cast<float>(pointer_y_) + pointer_gap;
+        }
+        x = std::clamp(
+            x, screen_margin,
+            std::max(screen_margin, layout_.width - screen_margin - width));
+        y = std::clamp(
+            y, screen_margin,
+            std::max(screen_margin, layout_.height - screen_margin - height));
+
+        engine::add_rect(frame.ui, x, y, width, height,
+                         {0.10f, 0.12f, 0.16f, 0.96f});
+        engine::add_rect(frame.ui, x, y, width, height,
+                         {0.40f, 0.45f, 0.54f, 1.0f}, false, 1.0f);
+        engine::add_text(frame.ui, text, x + horizontal_padding,
+                         y + vertical_padding, font_size,
+                         {0.98f, 0.985f, 0.995f, 1.0f});
     }
 
     edulcni::viewer::LiveServer& server_;
@@ -495,12 +553,15 @@ private:
     double pan_y_ = 0.0;
     double last_pointer_x_ = 0.0;
     double last_pointer_y_ = 0.0;
+    double pointer_x_ = 0.0;
+    double pointer_y_ = 0.0;
     std::size_t source_first_line_ = 1;
     std::string source_context_;
     int active_pointer_ = 0;
     bool playing_ = false;
     bool follow_latest_ = true;
     bool dragging_ = false;
+    bool pointer_known_ = false;
 };
 
 struct Options {

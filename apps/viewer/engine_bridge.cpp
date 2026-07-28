@@ -141,6 +141,36 @@ bool contains(const live::DisplayFrame::Widget& widget,
            y >= std::min(top, bottom) && y <= std::max(top, bottom);
 }
 
+const live::DisplayFrame::InteractionRegion* interaction_region_at(
+    const live::DisplayFrame& frame,
+    const DisplayViewport& viewport,
+    const DisplayTransform& transform,
+    double x,
+    double y) {
+    if (!contains(viewport, x, y)) {
+        return nullptr;
+    }
+    for (auto iterator = frame.interaction_regions.rbegin();
+         iterator != frame.interaction_regions.rend(); ++iterator) {
+        if (iterator->tooltip.empty()) {
+            continue;
+        }
+        const double left =
+            transform.offset_x + iterator->min_x * transform.scale;
+        const double right =
+            transform.offset_x + iterator->max_x * transform.scale;
+        const double top =
+            transform.offset_y + iterator->min_y * transform.scale;
+        const double bottom =
+            transform.offset_y + iterator->max_y * transform.scale;
+        if (x >= std::min(left, right) && x <= std::max(left, right) &&
+            y >= std::min(top, bottom) && y <= std::max(top, bottom)) {
+            return &*iterator;
+        }
+    }
+    return nullptr;
+}
+
 ViewerLayout calculate_viewer_layout(float width, float height) {
     ViewerLayout layout;
     layout.width = std::max(1.0f, width);
@@ -174,7 +204,6 @@ ViewerLayout calculate_viewer_layout(float width, float height) {
     layout.footer_label_y = margin + content_height + 20.0f;
     layout.footer_line_y = margin + content_height + 34.0f;
     layout.footer_controls_y = layout.footer_line_y + 28.0f;
-    layout.footer_status_y = layout.footer_line_y + 54.0f;
     return layout;
 }
 

@@ -8,6 +8,7 @@
 #include <memory>
 #include <sstream>
 #include <algorithm>
+#include <vector>
 #include "edulcni/core/widget.hpp"
 #include "edulcni/core/render.hpp"
 
@@ -20,6 +21,7 @@ private:
         std::unique_ptr<render::Element> element;
         std::string title;
         live::SourceLocation source;
+        std::vector<WidgetInteractionRegion> interaction_regions;
     };
 
     std::map<std::string, WidgetRender> widget_renders_;
@@ -31,12 +33,14 @@ public:
     void add_widget_state(const std::string& id,
                           std::unique_ptr<render::Element> element,
                           std::string title,
-                          live::SourceLocation source) {
+                          live::SourceLocation source,
+                          std::vector<WidgetInteractionRegion> interaction_regions = {}) {
         if (element) {
             bounds_.expand(render::paint_bounds(*element));
         }
         widget_renders_[id] = {
-            std::move(element), std::move(title), std::move(source)};
+            std::move(element), std::move(title), std::move(source),
+            std::move(interaction_regions)};
     }
 
     std::string to_canvas_js() const {
@@ -78,6 +82,15 @@ public:
                     bounds.min_y,
                     bounds.max_x,
                     bounds.max_y});
+                for (const auto& region : widget.interaction_regions) {
+                    frame.interaction_regions.push_back({
+                        id,
+                        region.bounds.min_x,
+                        region.bounds.min_y,
+                        region.bounds.max_x,
+                        region.bounds.max_y,
+                        region.tooltip});
+                }
             }
         }
 

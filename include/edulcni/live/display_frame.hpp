@@ -82,6 +82,16 @@ struct DisplayFrame {
         double max_y = 0.0;
     };
     std::vector<Widget> widgets;
+
+    struct InteractionRegion {
+        std::string widget_id;
+        double min_x = 0.0;
+        double min_y = 0.0;
+        double max_x = 0.0;
+        double max_y = 0.0;
+        std::string tooltip;
+    };
+    std::vector<InteractionRegion> interaction_regions;
 };
 
 struct SourceDocument {

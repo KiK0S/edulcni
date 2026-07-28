@@ -202,6 +202,25 @@ struct DisplayPoint {
     double y;
 };
 
+template <typename T, typename = void>
+struct is_range : std::false_type {};
+
+template <typename T>
+struct is_range<T, std::void_t<
+    decltype(std::begin(std::declval<const T&>())),
+    decltype(std::end(std::declval<const T&>()))>> : std::true_type {};
+
+template <typename T, typename = void>
+struct has_edulcni_view : std::false_type {};
+
+template <typename T>
+struct has_edulcni_view<T, std::void_t<
+    decltype(std::declval<const T&>().edulcni_view())>> : std::true_type {};
+
+template <typename T>
+using range_element_t = std::decay_t<
+    decltype(*std::begin(std::declval<const T&>()))>;
+
 } // namespace detail
 
 inline void ensure_initialized() {
@@ -214,6 +233,54 @@ inline void ensure_initialized() {
 inline void step(const std::string& label = {}) {
     ensure_initialized();
     internal::State::instance().step(label, current_source_location());
+}
+
+inline void remove(const std::string& id) {
+    ensure_initialized();
+    internal::State::instance().delete_widget(id);
+}
+
+inline void pin(const std::string& id) {
+    ensure_initialized();
+    internal::State::instance().pin_widget(id);
+}
+
+inline void unpin(const std::string& id) {
+    ensure_initialized();
+    internal::State::instance().pin_widget(id, false);
+}
+
+inline void set_marker(const std::string& id,
+                       const std::string& name,
+                       int index) {
+    ensure_initialized();
+    auto& state = internal::State::instance();
+    state.touch_widget(id);
+    if (auto* widget = state.get_widget(id)) {
+        widget->set_marker(name, internal::ElementAddress::index(index));
+    }
+}
+
+inline void set_marker(const std::string& id,
+                       const std::string& name,
+                       const std::pair<int, int>& cell) {
+    ensure_initialized();
+    auto& state = internal::State::instance();
+    state.touch_widget(id);
+    if (auto* widget = state.get_widget(id)) {
+        widget->set_marker(
+            name, internal::ElementAddress::cell(cell.first, cell.second));
+    }
+}
+
+inline void remove_marker(const std::string& id,
+                          const std::string& name) {
+    if (!internal::State::instance().initialized()) {
+        return;
+    }
+    if (auto* widget = internal::State::instance().get_widget(id)) {
+        widget->remove_marker(name);
+    }
 }
 
 template <typename T>
@@ -253,14 +320,13 @@ inline const char* focus_role_name(FocusRole role) {
     return "active";
 }
 
-inline void focus_label(const std::string& id,
-                        FocusRole role,
-                        const std::string& label = {}) {
+inline std::string focus_text(FocusRole role,
+                              const std::string& label = {}) {
     std::string text = focus_role_name(role);
     if (!label.empty()) {
         text += ": " + label;
     }
-    annotation(id + ".focus", text);
+    return text;
 }
 
 inline void text(const std::string& id, const std::string& current) {
@@ -286,27 +352,32 @@ void array(const std::string& id, const Range& values) {
 
 inline void array_highlight(const std::string& id, int index) {
     ensure_initialized();
+    internal::State::instance().touch_widget(id);
     if (auto* widget = internal::State::instance()
                            .get_widget_typed<internal::ArrayWidgetBase>(id)) {
         widget->clear_highlights();
         widget->highlight(index);
+        widget->make_visuals_persistent();
     }
 }
 
 inline void array_highlight(const std::string& id, int first, int last) {
     ensure_initialized();
+    internal::State::instance().touch_widget(id);
     if (auto* widget = internal::State::instance()
                            .get_widget_typed<internal::ArrayWidgetBase>(id)) {
         widget->clear_highlights();
         for (int index = first; index <= last; ++index) {
             widget->highlight(index);
         }
+        widget->make_visuals_persistent();
     }
 }
 
 template <typename Matrix>
 void matrix(const std::string& id, const Matrix& values) {
     ensure_initialized();
+    internal::State::instance().touch_widget(id);
     std::vector<std::vector<std::string>> display;
     for (const auto& row : values) {
         auto& display_row = display.emplace_back();
@@ -322,12 +393,53 @@ void table(const std::string& id, const Matrix& values) {
     matrix(id, values);
 }
 
+inline void visualize(const std::string& id, const std::string& current) {
+    string(id, current);
+}
+
+template <typename T,
+          std::enable_if_t<
+              !detail::has_edulcni_view<T>::value &&
+              detail::is_range<T>::value &&
+              detail::is_range<detail::range_element_t<T>>::value,
+              int> = 0>
+void visualize(const std::string& id, const T& current) {
+    matrix(id, current);
+}
+
+template <typename T,
+          std::enable_if_t<
+              !detail::has_edulcni_view<T>::value &&
+              detail::is_range<T>::value &&
+              !detail::is_range<detail::range_element_t<T>>::value,
+              int> = 0>
+void visualize(const std::string& id, const T& current) {
+    array(id, current);
+}
+
+template <typename T,
+          std::enable_if_t<
+              !detail::has_edulcni_view<T>::value &&
+              !detail::is_range<T>::value,
+              int> = 0>
+void visualize(const std::string& id, const T& current) {
+    value(id, current);
+}
+
+template <typename T,
+          std::enable_if_t<detail::has_edulcni_view<T>::value, int> = 0>
+void visualize(const std::string& id, const T& current) {
+    visualize(id, current.edulcni_view());
+}
+
 inline void matrix_highlight_cell(const std::string& id, int row, int column) {
     ensure_initialized();
+    internal::State::instance().touch_widget(id);
     if (auto* widget = internal::State::instance()
                            .get_widget_typed<internal::MatrixWidgetBase>(id)) {
         widget->clear_highlights();
         widget->highlight(row, column);
+        widget->make_visuals_persistent();
     }
 }
 
@@ -340,14 +452,19 @@ void array_focus(const std::string& id,
                  FocusRole role = FocusRole::active,
                  const std::string& label = {}) {
     ensure_initialized();
+    internal::State::instance().touch_widget(id);
     if (auto* widget = internal::State::instance()
                            .get_widget_typed<internal::ArrayWidgetBase>(id)) {
         widget->clear_highlights();
+        const auto tooltip = focus_text(role, label);
         for (const auto& index : indices) {
-            widget->highlight(static_cast<int>(index));
+            const int value = static_cast<int>(index);
+            widget->highlight(value);
+            widget->set_focus_tooltip(
+                internal::ElementAddress::index(value), tooltip);
         }
+        widget->mark_focus_visuals_transient();
     }
-    focus_label(id, role, label);
 }
 
 template <typename Index,
@@ -379,15 +496,20 @@ void matrix_focus(const std::string& id,
                   FocusRole role = FocusRole::active,
                   const std::string& label = {}) {
     ensure_initialized();
+    internal::State::instance().touch_widget(id);
     if (auto* widget = internal::State::instance()
                            .get_widget_typed<internal::MatrixWidgetBase>(id)) {
         widget->clear_highlights();
+        const auto tooltip = focus_text(role, label);
         for (const auto& cell : cells) {
-            widget->highlight(static_cast<int>(detail::first(cell)),
-                              static_cast<int>(detail::second(cell)));
+            const int row = static_cast<int>(detail::first(cell));
+            const int column = static_cast<int>(detail::second(cell));
+            widget->highlight(row, column);
+            widget->set_focus_tooltip(
+                internal::ElementAddress::cell(row, column), tooltip);
         }
+        widget->mark_focus_visuals_transient();
     }
-    focus_label(id, role, label);
 }
 
 inline void matrix_focus(const std::string& id,
@@ -508,6 +630,7 @@ void graph_highlight(const std::string& id,
                      const Vertices& vertices,
                      const Edges& edge_list) {
     ensure_initialized();
+    internal::State::instance().touch_widget(id);
     clear_graph_highlights(id);
     for (const auto& vertex : vertices) {
         highlight_vertex(id, static_cast<int>(vertex));
@@ -516,6 +639,10 @@ void graph_highlight(const std::string& id,
         highlight_edge(id,
                        static_cast<int>(detail::first(edge)),
                        static_cast<int>(detail::second(edge)));
+    }
+    if (auto* widget = internal::State::instance()
+                           .get_widget_typed<internal::GraphWidgetBase>(id)) {
+        widget->make_visuals_persistent();
     }
 }
 
@@ -526,7 +653,18 @@ void graph_focus(const std::string& id,
                  FocusRole role = FocusRole::active,
                  const std::string& label = {}) {
     graph_highlight(id, vertices, edge_list);
-    focus_label(id, role, label);
+    if (auto* widget = internal::State::instance()
+                           .get_widget_typed<internal::GraphWidgetBase>(id)) {
+        const auto tooltip = focus_text(role, label);
+        for (const auto& vertex : vertices) {
+            widget->set_focus_tooltip(
+                internal::ElementAddress::index(
+                    static_cast<int>(vertex)),
+                tooltip);
+        }
+        widget->set_widget_focus_tooltip(tooltip);
+        widget->mark_focus_visuals_transient();
+    }
 }
 
 template <typename Path>
@@ -635,13 +773,22 @@ void segment_tree_focus(const std::string& id,
     ensure_initialized();
     SegmentTreeView view(id, leaf_count);
     view.clear_highlights();
+    auto* widget = internal::State::instance()
+        .get_widget_typed<internal::GraphWidgetBase>(id);
+    const auto tooltip = focus_text(role, label);
     for (const auto& node : one_based_nodes) {
         const int index = static_cast<int>(node);
         if (index > 0) {
             view.highlight_node(static_cast<std::size_t>(index - 1));
+            if (widget) {
+                widget->set_focus_tooltip(
+                    internal::ElementAddress::index(index - 1), tooltip);
+            }
         }
     }
-    focus_label(id, role, label);
+    if (widget) {
+        widget->mark_focus_visuals_transient();
+    }
 }
 
 inline void segment_tree_range_focus(
@@ -658,7 +805,11 @@ inline void segment_tree_range_focus(
         view.highlight_range(static_cast<std::size_t>(std::max(0, left)),
                              static_cast<std::size_t>(right));
     }
-    focus_label(id, role, label);
+    if (auto* widget = internal::State::instance()
+                           .get_widget_typed<internal::GraphWidgetBase>(id)) {
+        widget->set_widget_focus_tooltip(focus_text(role, label));
+        widget->mark_focus_visuals_transient();
+    }
 }
 
 template <typename Storage>
@@ -688,6 +839,7 @@ void points_focus(const std::string& id,
                   FocusRole role = FocusRole::active,
                   const std::string& label = {}) {
     ensure_initialized();
+    internal::State::instance().touch_widget(id);
     const GeometryIDType geometry_id(id);
     clear_highlights(geometry_id);
     for (const auto& point : values) {
@@ -695,7 +847,11 @@ void points_focus(const std::string& id,
                                          detail::point_x(point),
                                          detail::point_y(point)});
     }
-    focus_label(id, role, label);
+    if (auto* widget = internal::State::instance()
+                           .get_widget_typed<internal::GeometryWidgetBase>(id)) {
+        widget->set_widget_focus_tooltip(focus_text(role, label));
+        widget->mark_focus_visuals_transient();
+    }
 }
 
 template <typename Segments>
@@ -866,6 +1022,25 @@ void trie(const std::string& id, const Words& words) {
                            .get_widget_typed<internal::GraphWidgetBase>(id)) {
         widget->set_vertex_labels(labels);
     }
+}
+
+template <typename T, typename Container>
+void visualize(const std::string& id,
+               const std::queue<T, Container>& current) {
+    queue(id, current);
+}
+
+template <typename T, typename Container>
+void visualize(const std::string& id,
+               const std::stack<T, Container>& current) {
+    stack(id, current);
+}
+
+template <typename T, typename Container, typename Compare>
+void visualize(
+    const std::string& id,
+    const std::priority_queue<T, Container, Compare>& current) {
+    priority_queue(id, current);
 }
 
 } // namespace live
