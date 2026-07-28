@@ -38,6 +38,8 @@ protected:
     // Constants for layout
     static constexpr double CELL_WIDTH = 60;
     static constexpr double CELL_HEIGHT = 40;
+    static constexpr double ROW_INDEX_WIDTH = 21;
+    static constexpr double COLUMN_INDEX_HEIGHT = 21;
     static constexpr double PADDING = 5;
 
     std::vector<double> column_widths() const {
@@ -92,11 +94,12 @@ public:
             return std::nullopt;
         }
         const auto widths = column_widths();
-        double x = 0.0;
+        double x = ROW_INDEX_WIDTH;
         for (int current = 0; current < column; ++current) {
             x += widths[current] + PADDING;
         }
-        const double y = row * (CELL_HEIGHT + PADDING);
+        const double y =
+            COLUMN_INDEX_HEIGHT + row * (CELL_HEIGHT + PADDING);
         return render::Bounds::from_rect(
             x, y, widths[column], CELL_HEIGHT);
     }
@@ -117,11 +120,12 @@ public:
                     render::layout_labeled_box({row[column]}, style).size.width);
             }
         }
-        width_ = 0.0;
+        width_ = rows_ > 0 ? ROW_INDEX_WIDTH : 0.0;
         for (double width : column_widths) width_ += width;
         if (cols_ > 1) width_ += static_cast<double>(cols_ - 1) * PADDING;
         height_ = rows_ > 0
-            ? rows_ * CELL_HEIGHT + static_cast<double>(rows_ - 1) * PADDING
+            ? COLUMN_INDEX_HEIGHT + rows_ * CELL_HEIGHT +
+                static_cast<double>(rows_ - 1) * PADDING
             : 0.0;
     }
     
@@ -146,15 +150,36 @@ public:
             }
         }
         std::vector<double> column_x(column_count, 0.0);
+        if (!column_x.empty()) {
+            column_x[0] = ROW_INDEX_WIDTH;
+        }
         for (std::size_t column = 1; column < column_count; ++column) {
             column_x[column] = column_x[column - 1] +
                 column_widths[column - 1] + PADDING;
         }
 
+        render::TextStyle index_style;
+        index_style.font_size = 10.0;
+        index_style.horizontal_align = render::HorizontalAlign::Center;
+        index_style.vertical_align = render::VerticalAlign::Top;
+        const render::Color index_color(125, 132, 145);
+
+        for (std::size_t column = 0; column < column_count; ++column) {
+            group->add(std::make_unique<render::Text>(
+                column_x[column] + column_widths[column] / 2.0, 3.0,
+                std::to_string(column), index_style, index_color));
+        }
+
         for (size_t i = 0; i < values.size(); i++) {
+            const double row_y =
+                COLUMN_INDEX_HEIGHT + i * (CELL_HEIGHT + PADDING);
+            group->add(std::make_unique<render::Text>(
+                ROW_INDEX_WIDTH / 2.0, row_y + 12.0,
+                std::to_string(i), index_style, index_color));
+
             for (size_t j = 0; j < values[i].size(); j++) {
                 double x = column_x[j];
-                double y = i * (CELL_HEIGHT + PADDING);
+                double y = row_y;
                 
                 // Create a cell group
                 auto cell_group = std::make_unique<render::Group>(x, y);

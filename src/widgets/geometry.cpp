@@ -173,12 +173,64 @@ void GeometryWidgetBase::render_axes(render::Group* group) const {
 }
 
 void GeometryWidgetBase::render_element(render::Group* group, const GeometryElement& element) const {
+    const double final_scale_x =
+        scale_x_ * (zoom_pan_.enabled ? zoom_pan_.scale_x : 1.0);
+    const double final_scale_y =
+        scale_y_ * (zoom_pan_.enabled ? zoom_pan_.scale_y : 1.0);
+    const double final_origin_x =
+        origin_x_ + (zoom_pan_.enabled ? zoom_pan_.offset_x : 0.0);
+    const double final_origin_y =
+        origin_y_ + (zoom_pan_.enabled ? zoom_pan_.offset_y : 0.0);
+    const double decoration_scale = std::max(
+        1e-9, std::min(std::abs(final_scale_x), std::abs(final_scale_y)));
+
+    const double world_x1 = (0.0 - final_origin_x) / final_scale_x;
+    const double world_x2 = (width_ - final_origin_x) / final_scale_x;
+    const double world_y1 = (0.0 - final_origin_y) / final_scale_y;
+    const double world_y2 = (height_ - final_origin_y) / final_scale_y;
+    const double visible_min_x = std::min(world_x1, world_x2);
+    const double visible_max_x = std::max(world_x1, world_x2);
+    const double visible_min_y = std::min(world_y1, world_y2);
+    const double visible_max_y = std::max(world_y1, world_y2);
+
+    auto clip_infinite_line = [&](double x, double y, double dx, double dy,
+                                  double& clipped_x1, double& clipped_y1,
+                                  double& clipped_x2, double& clipped_y2) {
+        double first = std::numeric_limits<double>::lowest();
+        double last = std::numeric_limits<double>::max();
+
+        auto clip_axis = [&](double position, double direction,
+                             double minimum, double maximum) {
+            if (std::abs(direction) < 1e-12) {
+                return position >= minimum && position <= maximum;
+            }
+            double enter = (minimum - position) / direction;
+            double leave = (maximum - position) / direction;
+            if (enter > leave) {
+                std::swap(enter, leave);
+            }
+            first = std::max(first, enter);
+            last = std::min(last, leave);
+            return first <= last;
+        };
+
+        if (!clip_axis(x, dx, visible_min_x, visible_max_x) ||
+            !clip_axis(y, dy, visible_min_y, visible_max_y)) {
+            return false;
+        }
+        clipped_x1 = x + first * dx;
+        clipped_y1 = y + first * dy;
+        clipped_x2 = x + last * dx;
+        clipped_y2 = y + last * dy;
+        return true;
+    };
+
      switch (element.type) {
         case GeometryElement::Type::POINT: {
             if (element.data.size() >= 3) {
                 double world_x = element.data[0];
                 double world_y = element.data[1];
-                double radius = element.data[2];
+                double radius = element.data[2] / decoration_scale;
                 
                 render::Color point_color = render::Color::Black();
                 if (element.color == "red") point_color = render::Color::Red();
@@ -195,7 +247,9 @@ void GeometryWidgetBase::render_element(render::Group* group, const GeometryElem
                 
                 if (!element.label.empty()) {
                     group->add(std::make_unique<render::Text>(
-                        world_x + radius + 5, world_y, element.label, "12px Arial", render::Color::Black(), "left"
+                        world_x + radius + 5.0 / decoration_scale, world_y,
+                        element.label, "12px Arial",
+                        render::Color::Black(), "left"
                     ));
                 }
             }
@@ -232,11 +286,15 @@ void GeometryWidgetBase::render_element(render::Group* group, const GeometryElem
                 double dy = element.data[3];
                 double width = element.data.size() > 4 ? element.data[4] : 1.0;
                 
-                double length = 1000.0;
-                double world_x1 = world_x - length * dx;
-                double world_y1 = world_y - length * dy;
-                double world_x2 = world_x + length * dx;
-                double world_y2 = world_y + length * dy;
+                double clipped_x1;
+                double clipped_y1;
+                double clipped_x2;
+                double clipped_y2;
+                if (!clip_infinite_line(
+                        world_x, world_y, dx, dy,
+                        clipped_x1, clipped_y1, clipped_x2, clipped_y2)) {
+                    break;
+                }
                 
                 render::Color line_color = render::Color::Black();
                 if (element.color == "red") line_color = render::Color::Red();
@@ -244,7 +302,8 @@ void GeometryWidgetBase::render_element(render::Group* group, const GeometryElem
                 else if (element.color == "green") line_color = render::Color::Green();
                 
                 group->add(std::make_unique<render::Line>(
-                    world_x1, world_y1, world_x2, world_y2, line_color, width
+                    clipped_x1, clipped_y1, clipped_x2, clipped_y2,
+                    line_color, width
                 ));
             }
             break;
@@ -300,7 +359,8 @@ void GeometryWidgetBase::render_element(render::Group* group, const GeometryElem
                 
                 if (element.data.size() >= 4) {
                     group->add(std::make_unique<render::Line>(
-                        element.data.back(), element.data[element.data.size()-2], element.data[0], element.data[1],
+                        element.data[element.data.size() - 2],
+                        element.data.back(), element.data[0], element.data[1],
                         stroke_color, element.stroke_width
                     ));
                 }
@@ -314,20 +374,96 @@ void GeometryWidgetBase::render_element(render::Group* group, const GeometryElem
                 double world_y = element.data[1];
                 double dx = element.data[2];
                 double dy = element.data[3];
+                const double direction_length = std::hypot(dx, dy);
+                if (direction_length < 1e-12) {
+                    break;
+                }
                 
                 render::Color boundary_color = render::Color::Black();
                 if (element.stroke_color == "blue") boundary_color = render::Color::Blue();
                 else if (element.stroke_color == "orange") boundary_color = render::Color(255, 165, 0);
                 
-                double length = 2000.0;
-                double world_x1 = world_x - length * dy;
-                double world_y1 = world_y + length * dx;
-                double world_x2 = world_x + length * dy;
-                double world_y2 = world_y - length * dx;
+                double clipped_x1;
+                double clipped_y1;
+                double clipped_x2;
+                double clipped_y2;
+                if (!clip_infinite_line(
+                        world_x, world_y, dx, dy,
+                        clipped_x1, clipped_y1, clipped_x2, clipped_y2)) {
+                    break;
+                }
+
+                const double normal_x = -dy / direction_length;
+                const double normal_y = dx / direction_length;
+                const std::pair<double, double> corners[] = {
+                    {visible_min_x, visible_min_y},
+                    {visible_min_x, visible_max_y},
+                    {visible_max_x, visible_min_y},
+                    {visible_max_x, visible_max_y},
+                };
+                double maximum_inside_distance = 0.0;
+                for (const auto& corner : corners) {
+                    maximum_inside_distance = std::max(
+                        maximum_inside_distance,
+                        (corner.first - world_x) * normal_x +
+                            (corner.second - world_y) * normal_y);
+                }
+                const double hatch_spacing = 10.0 / decoration_scale;
+                const render::Color hatch_color(100, 181, 246, 72);
+                for (double distance = hatch_spacing / 2.0;
+                     distance <= maximum_inside_distance;
+                     distance += hatch_spacing) {
+                    double hatch_x1;
+                    double hatch_y1;
+                    double hatch_x2;
+                    double hatch_y2;
+                    if (clip_infinite_line(
+                            world_x + normal_x * distance,
+                            world_y + normal_y * distance,
+                            dx, dy,
+                            hatch_x1, hatch_y1, hatch_x2, hatch_y2)) {
+                        group->add(std::make_unique<render::Line>(
+                            hatch_x1, hatch_y1, hatch_x2, hatch_y2,
+                            hatch_color, 6.0));
+                    }
+                }
                 
                 group->add(std::make_unique<render::Line>(
-                    world_x1, world_y1, world_x2, world_y2, boundary_color, 1.0
+                    clipped_x1, clipped_y1, clipped_x2, clipped_y2,
+                    boundary_color, 1.0
                 ));
+
+                const double direction_x = dx / direction_length;
+                const double direction_y = dy / direction_length;
+                const double arrow_length = 28.0 / decoration_scale;
+                const double arrow_head = 7.0 / decoration_scale;
+                const double center_x = (clipped_x1 + clipped_x2) / 2.0;
+                const double center_y = (clipped_y1 + clipped_y2) / 2.0;
+                const double arrow_start_x =
+                    center_x - direction_x * arrow_length / 2.0;
+                const double arrow_start_y =
+                    center_y - direction_y * arrow_length / 2.0;
+                const double arrow_end_x =
+                    center_x + direction_x * arrow_length / 2.0;
+                const double arrow_end_y =
+                    center_y + direction_y * arrow_length / 2.0;
+                group->add(std::make_unique<render::Line>(
+                    arrow_start_x, arrow_start_y, arrow_end_x, arrow_end_y,
+                    boundary_color, 2.0));
+                group->add(std::make_unique<render::Line>(
+                    arrow_end_x, arrow_end_y,
+                    arrow_end_x - direction_x * arrow_head +
+                        normal_x * arrow_head,
+                    arrow_end_y - direction_y * arrow_head +
+                        normal_y * arrow_head,
+                    boundary_color, 2.0));
+                group->add(std::make_unique<render::Line>(
+                    arrow_end_x, arrow_end_y,
+                    arrow_end_x - direction_x * arrow_head -
+                        normal_x * arrow_head,
+                    arrow_end_y - direction_y * arrow_head -
+                        normal_y * arrow_head,
+                    boundary_color, 2.0));
             }
             break;
         }
@@ -339,7 +475,7 @@ void GeometryWidgetBase::render_element(render::Group* group, const GeometryElem
                 double dx = element.data[2];
                 double dy = element.data[3];
                 double width = element.data[4];
-                double head_size = element.data[5];
+                double head_size = element.data[5] / decoration_scale;
                 
                 render::Color vector_color = render::Color::Red();
                 if (element.color == "purple") vector_color = render::Color(128, 0, 128);
@@ -371,7 +507,9 @@ void GeometryWidgetBase::render_element(render::Group* group, const GeometryElem
                 
                 if (!element.label.empty()) {
                     group->add(std::make_unique<render::Text>(
-                        world_x2 + 5, world_y2, element.label, "12px Arial", render::Color::Black(), "left"
+                        world_x2 + 5.0 / decoration_scale, world_y2,
+                        element.label, "12px Arial",
+                        render::Color::Black(), "left"
                     ));
                 }
             }
