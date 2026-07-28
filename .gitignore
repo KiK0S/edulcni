@@ -4,5 +4,7 @@ edulcni-old
 build
 out/
 lib/*.a
+lib/*.so
+lib/*.dSYM/
 *_output
 portfolio/

@@ -10,10 +10,12 @@ A modern C++ visualization framework designed for competitive programming and al
 - **Shared Library**: Build as a shared library for easy integration into existing C++ projects
 
 ### 🧩 **Rich Widget System**
-- **Grid/Matrix**: 2D grid visualizations perfect for DP problems, game boards, and matrices
-- **Array**: Linear data structure visualization for sorting, searching algorithms
+- **Grid/Matrix**: Indexed 2D visualizations for DP problems, game boards, and matrices
+- **Array**: Indexed linear visualization for sorting and searching algorithms
 - **Tree**: Binary tree and general tree structure visualization
 - **Graph**: Graph traversal algorithms (DFS, BFS) with visual highlighting
+- **Geometry**: Adaptive coordinate fitting, scale-aware grid ticks, lines, point
+  sets, polygons, and directed half-plane boundaries
 - **Binary Mask**: Bit manipulation visualization
 - **Mixed Types**: Compare different data structures side-by-side
 
@@ -50,7 +52,7 @@ A modern C++ visualization framework designed for competitive programming and al
 
 ```bash
 # Clone the repository
-git clone <repository-url>
+git clone https://github.com/KiK0S/edulcni.git
 cd edulcni
 
 # Build static library (default)
@@ -63,7 +65,7 @@ make interactive
 make shared
 
 # Build the C++17 live producer library and engine-backed native viewer.
-# ENGINE_ROOT defaults to ../engine-wip.
+# ENGINE_ROOT defaults to ../engine.
 make mvp
 
 # Build all examples
@@ -130,7 +132,9 @@ zoom at the pointer, and press `0` to restore the fitted view. Scroll over the
 source code to browse the full file. Widget titles and the source-panel list are
 selectable; the panel defaults to the current step. The native viewer opens
 maximized and can be resized freely.
-The MVP viewer requires engine-wip's native SDL and OpenGL ES build dependencies.
+The MVP viewer builds against the public
+[Engine repository](https://github.com/KiK0S/engine) and requires its native SDL
+and OpenGL ES build dependencies.
 Browser, recording, interactive-problem, and reconnect modes are intentionally
 outside this path.
 
