@@ -59,7 +59,7 @@ SOURCES = $(CORE_SOURCES) $(WIDGET_SOURCES) $(LIVE_SOURCES)
 
 OBJECTS = $(SOURCES:$(SRCDIR)/%.cpp=$(BUILDDIR)/%.o)
 STATIC_TARGET = $(LIBDIR)/libedulcni.a
-ENGINE_ROOT ?= ../engine-wip
+ENGINE_ROOT ?= ../engine
 MVP_VIEWER_BUILD_DIR ?= $(BUILDDIR)/mvp-viewer
 PRODUCER_TEST_BUILD_DIR ?= $(BUILDDIR)/producer-tests
 

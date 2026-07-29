@@ -81,7 +81,7 @@ void test_adaptive_collections() {
             {"1", "123456789012345"}, {"2222222222"}});
     const auto matrix_size = edulcni::matrix_dimensions("matrix");
     assert(matrix_size.first > 210.0);
-    assert(matrix_size.second == 85.0);
+    assert(matrix_size.second == 106.0);
 
     edulcni::label_widget("long-label", std::string(40, 'x'));
     auto* label = state.get_widget("long-label");

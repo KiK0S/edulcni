@@ -1,0 +1,44 @@
+name: Build and test
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  producer:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v6
+      - name: Build producer and examples
+        run: |
+          make check-producer
+          make check-bootstrap
+          make check-layout
+          make check-layout-sanitized
+          make examples-static
+          make shared
+
+  viewer:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out Edulcni
+        uses: actions/checkout@v6
+      - name: Check out Engine
+        uses: actions/checkout@v6
+        with:
+          repository: KiK0S/engine
+          path: engine
+      - name: Install native dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y cmake g++ libgl1-mesa-dev libgles2-mesa-dev libsdl2-dev pkg-config
+      - name: Build viewer and run layout regression
+        run: |
+          make viewer ENGINE_ROOT="$GITHUB_WORKSPACE/engine"
+          make check-viewer-layout ENGINE_ROOT="$GITHUB_WORKSPACE/engine"
