@@ -3,6 +3,7 @@
 #include <cmath>
 #include <cstdlib>
 #include <iostream>
+#include <memory>
 #include <sstream>
 #include <span>
 #include <string>
@@ -12,11 +13,20 @@
 
 #include "edulcni/live/display_frame.hpp"
 #include "engine/app.h"
-#include "engine/native_viewer_host.h"
 #include "engine/ui_stream.h"
 
 #include "engine_bridge.hpp"
+#include "frame_source.hpp"
 #include "live_server.hpp"
+#include "recording_source.hpp"
+
+#ifdef __EMSCRIPTEN__
+#include "engine/drivers.h"
+#include "engine/input.h"
+#include "engine/platform_emscripten.h"
+#else
+#include "engine/native_viewer_host.h"
+#endif
 
 namespace {
 
@@ -29,7 +39,7 @@ constexpr int kKeyEnd = 1073741901;
 
 class ViewerApp final : public engine::IApp {
 public:
-    explicit ViewerApp(edulcni::viewer::LiveServer& server) : server_(server) {}
+    explicit ViewerApp(edulcni::viewer::FrameSource& source) : source_(source) {}
 
     void update(const engine::AppContext& context,
                 std::span<const engine::InputEvent> events,
@@ -46,7 +56,7 @@ public:
         const bool was_at_latest = frames_.empty() || current_ + 1 >= frames_.size();
         std::vector<edulcni::live::DisplayFrame> received;
         std::vector<edulcni::live::SourceDocument> sources;
-        server_.poll(received, sources);
+        source_.poll(received, sources);
         for (auto& source : sources) {
             sources_[source.file] = split_lines(source.contents);
         }
@@ -537,7 +547,7 @@ private:
                          {0.98f, 0.985f, 0.995f, 1.0f});
     }
 
-    edulcni::viewer::LiveServer& server_;
+    edulcni::viewer::FrameSource& source_;
     edulcni::viewer::ViewerLayout layout_ =
         edulcni::viewer::calculate_viewer_layout(
             kViewportWidth, kViewportHeight);
@@ -568,6 +578,7 @@ struct Options {
     std::string listen_address = "127.0.0.1";
     std::uint16_t port = 0;
     std::string token;
+    std::string recording;
 };
 
 bool parse_port(const char* text, std::uint16_t& port) {
@@ -591,14 +602,18 @@ bool parse_options(int argc, char** argv, Options& options) {
             }
         } else if (argument == "--token" && index + 1 < argc) {
             options.token = argv[++index];
+        } else if (argument == "--recording" && index + 1 < argc) {
+            options.recording = argv[++index];
         } else if (argument == "--help") {
-            std::cout << "Usage: edulcni-viewer --listen 127.0.0.1 --port 0 --token TOKEN\n";
+            std::cout
+                << "Usage: edulcni-viewer "
+                << "[--recording FILE | --listen 127.0.0.1 --port 0 --token TOKEN]\n";
             std::exit(0);
         } else {
             return false;
         }
     }
-    return !options.token.empty();
+    return !options.recording.empty() || !options.token.empty();
 }
 
 } // namespace
@@ -610,24 +625,52 @@ int main(int argc, char** argv) {
         return 2;
     }
 
-    edulcni::viewer::LiveServer server;
+    std::unique_ptr<edulcni::viewer::FrameSource> source;
     std::string error;
-    if (!server.listen(options.listen_address, options.port,
-                       std::move(options.token), error)) {
-        std::cerr << "edulcni-viewer: " << error << '\n';
-        return 1;
+    if (!options.recording.empty()) {
+        auto recording = std::make_unique<edulcni::viewer::RecordingSource>();
+        if (!recording->load(options.recording, error)) {
+            std::cerr << "edulcni-viewer: " << error << '\n';
+            return 1;
+        }
+        source = std::move(recording);
+    } else {
+#ifdef __EMSCRIPTEN__
+        std::cerr << "edulcni-viewer: web builds require --recording\n";
+        return 2;
+#else
+        auto server = std::make_unique<edulcni::viewer::LiveServer>();
+        if (!server->listen(options.listen_address, options.port,
+                            std::move(options.token), error)) {
+            std::cerr << "edulcni-viewer: " << error << '\n';
+            return 1;
+        }
+        std::cout << "EDULCNI_READY " << server->port() << std::endl;
+        source = std::move(server);
+#endif
     }
 
-    std::cout << "EDULCNI_READY " << server.port() << std::endl;
-
-    ViewerApp app(server);
+    ViewerApp app(*source);
     engine::PlatformConfig config;
     config.width = static_cast<int>(kViewportWidth);
     config.height = static_cast<int>(kViewportHeight);
     config.title = "Edulcni";
-    config.renderer = engine::RendererKind::WebGL;
     config.resizable = true;
     config.maximized = true;
+#ifdef __EMSCRIPTEN__
+    config.renderer = engine::RendererKind::Canvas2D;
+    engine::EmscriptenPlatform platform;
+    engine::InputQueue input;
+    platform.init(config, input);
+    auto renderer = platform.create_renderer(config);
+    renderer->set_view_size(config.width, config.height);
+    renderer->set_clear_color({0.95f, 0.96f, 0.98f, 1.0f});
+    engine::RealtimeDriver driver(app, *renderer);
+    driver.run_main_loop(platform, input);
+    return 0;
+#else
+    config.renderer = engine::RendererKind::WebGL;
     engine::NativeViewerHost host(config);
     return host.run(app);
+#endif
 }

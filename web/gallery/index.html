@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="color-scheme" content="dark">
+    <title>Edulcni C++ examples</title>
+    <link rel="stylesheet" href="./styles.css">
+  </head>
+  <body>
+    <header>
+      <div>
+        <p class="eyebrow">C++ algorithms · Engine/Wasm viewer</p>
+        <h1>Edulcni examples</h1>
+        <p class="lead">
+          Recordings generated from Algo’s canonical C++ templates and rendered
+          by the same C++ viewer used natively.
+        </p>
+      </div>
+      <a class="library-link" href="https://kik0s.github.io/algo/">
+        Browse template library
+      </a>
+    </header>
+    <main>
+      <label class="search">
+        <span>Find an example</span>
+        <input id="search" type="search" placeholder="graph, geometry, DP…">
+      </label>
+      <p id="count" class="count">Loading examples…</p>
+      <section id="examples" class="examples"></section>
+    </main>
+    <script type="module" src="./gallery.js"></script>
+  </body>
+</html>

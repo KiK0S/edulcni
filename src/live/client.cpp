@@ -37,7 +37,8 @@ Client& Client::instance() {
 
 Client::Client()
     : host_(environment_value("EDULCNI_HOST")),
-      token_(environment_value("EDULCNI_TOKEN")) {
+      token_(environment_value("EDULCNI_TOKEN")),
+      recording_path_(environment_value("EDULCNI_RECORDING")) {
     const std::string port = environment_value("EDULCNI_PORT");
     if (!port.empty()) {
         char* end = nullptr;
@@ -54,10 +55,19 @@ Client::~Client() {
 }
 
 bool Client::configured() const {
-    return !host_.empty() && port_ > 0 && !token_.empty();
+    return !recording_path_.empty() ||
+        (!host_.empty() && port_ > 0 && !token_.empty());
 }
 
 bool Client::connect_if_needed() {
+    if (!recording_path_.empty()) {
+        if (!recording_.is_open() && !attempted_connection_) {
+            attempted_connection_ = true;
+            recording_.open(
+                recording_path_, std::ios::binary | std::ios::trunc);
+        }
+        return recording_.is_open();
+    }
     if (socket_ >= 0) {
         return true;
     }
@@ -101,10 +111,19 @@ bool Client::connect_if_needed() {
 }
 
 bool Client::send_payload(const std::vector<std::uint8_t>& payload) {
-    if (socket_ < 0 || payload.size() > kMaximumPacketSize) {
+    if (payload.size() > kMaximumPacketSize) {
         return false;
     }
     const auto bytes = frame_packet(payload);
+    if (recording_.is_open()) {
+        recording_.write(
+            reinterpret_cast<const char*>(bytes.data()),
+            static_cast<std::streamsize>(bytes.size()));
+        return recording_.good();
+    }
+    if (socket_ < 0) {
+        return false;
+    }
     std::size_t sent = 0;
     while (sent < bytes.size()) {
         const auto result = ::send(socket_, bytes.data() + sent,
@@ -152,8 +171,9 @@ void Client::complete() {
         return;
     }
     completed_ = true;
-    if (socket_ >= 0) {
+    if (socket_ >= 0 || recording_.is_open()) {
         send_payload(encode_complete());
+        recording_.flush();
     }
 }
 
@@ -161,6 +181,9 @@ void Client::disconnect() {
     if (socket_ >= 0) {
         ::close(socket_);
         socket_ = -1;
+    }
+    if (recording_.is_open()) {
+        recording_.close();
     }
 }
 

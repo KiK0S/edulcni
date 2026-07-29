@@ -21,7 +21,7 @@ jobs:
           make check-bootstrap
           make check-layout
           make check-layout-sanitized
-          make examples-static
+          make check-recording
           make shared
 
   viewer:

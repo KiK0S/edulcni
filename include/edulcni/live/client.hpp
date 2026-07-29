@@ -1,5 +1,6 @@
 #pragma once
 
+#include <fstream>
 #include <string>
 #include <unordered_set>
 
@@ -30,6 +31,8 @@ private:
 
     std::string host_;
     std::string token_;
+    std::string recording_path_;
+    std::ofstream recording_;
     int port_ = 0;
     int socket_ = -1;
     bool attempted_connection_ = false;

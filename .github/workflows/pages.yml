@@ -1,0 +1,87 @@
+name: Deploy recorded C++ examples
+
+on:
+  push:
+    branches: [ master ]
+  schedule:
+    - cron: '17 4 * * *'
+  pull_request:
+    paths:
+      - 'apps/viewer/**'
+      - 'cmake/**'
+      - 'include/**'
+      - 'src/**'
+      - 'web/**'
+      - 'scripts/**'
+      - 'Makefile'
+      - '.github/workflows/pages.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+
+      - name: Check out Engine
+        uses: actions/checkout@v6
+        with:
+          repository: KiK0S/engine
+          path: engine
+
+      - name: Check out Algo
+        uses: actions/checkout@v6
+        with:
+          repository: KiK0S/algo
+          path: algo
+
+      - name: Configure GitHub Pages
+        if: github.event_name != 'pull_request'
+        uses: actions/configure-pages@v5
+
+      - name: Install build dependencies
+        run: sudo apt-get update && sudo apt-get install -y build-essential
+
+      - name: Set up Emscripten
+        uses: emscripten-core/setup-emsdk@v15
+        with:
+          version: 5.0.1
+          actions-cache-folder: emsdk-cache
+
+      - name: Validate generated data and producer layouts
+        run: make check-producer check-bootstrap check-layout check-recording
+
+      - name: Build recorded C++ gallery
+        env:
+          ALGO_ROOT: ${{ github.workspace }}/algo
+        run: make recorded-gallery ENGINE_ROOT="${{ github.workspace }}/engine"
+
+      - name: Upload GitHub Pages artifact
+        if: github.event_name != 'pull_request'
+        uses: actions/upload-pages-artifact@v4
+        with:
+          path: portfolio
+
+  deploy:
+    if: github.event_name != 'pull_request'
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4

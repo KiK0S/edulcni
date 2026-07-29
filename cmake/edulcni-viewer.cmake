@@ -8,10 +8,15 @@ endif()
 
 add_executable(edulcni-viewer
   "${EDULCNI_ROOT}/apps/viewer/main.cpp"
-  "${EDULCNI_ROOT}/apps/viewer/live_server.cpp"
+  "${EDULCNI_ROOT}/apps/viewer/recording_source.cpp"
   "${EDULCNI_ROOT}/apps/viewer/engine_bridge.cpp"
   "${EDULCNI_ROOT}/src/live/protocol.cpp"
 )
+if(NOT ENGINE_PLATFORM STREQUAL "web")
+  target_sources(edulcni-viewer PRIVATE
+    "${EDULCNI_ROOT}/apps/viewer/live_server.cpp"
+  )
+endif()
 
 target_include_directories(edulcni-viewer PRIVATE
   "${EDULCNI_ROOT}/include"
@@ -22,6 +27,19 @@ target_link_libraries(edulcni-viewer PRIVATE engine_platform)
 set_target_properties(edulcni-viewer PROPERTIES
   RUNTIME_OUTPUT_DIRECTORY "${EDULCNI_ROOT}/out"
 )
+if(ENGINE_PLATFORM STREQUAL "web")
+  target_link_options(edulcni-viewer PRIVATE
+    "-sALLOW_MEMORY_GROWTH=1"
+    "-sEXIT_RUNTIME=0"
+    "-sUSE_SDL=2"
+    "-sEXPORTED_RUNTIME_METHODS=['FS']"
+    "-sINCOMING_MODULE_JS_API=['arguments','canvas','preRun','print','printErr']"
+  )
+  set_target_properties(edulcni-viewer PROPERTIES
+    OUTPUT_NAME "edulcni-viewer"
+    SUFFIX ".js"
+  )
+endif()
 
 add_executable(edulcni-viewer-layout-test
   "${EDULCNI_ROOT}/tests/engine_bridge_regression.cpp"

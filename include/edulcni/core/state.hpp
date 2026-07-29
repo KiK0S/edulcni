@@ -12,7 +12,6 @@
 #include <stdexcept>
 #include <utility>
 #include "edulcni/core/frame.hpp"
-#include "edulcni/core/export.hpp"
 #include "edulcni/core/widget.hpp"
 #include "edulcni/core/layout.hpp"
 #include "edulcni/core/js_bindings.hpp"
@@ -36,11 +35,9 @@ private:
         std::set<std::string> later_step_sites;
     };
     std::map<std::string, WidgetRetention> widget_retention_;
-    std::string output_dir_;
     bool initialized_ = false;
     bool live_mode_ = false;
     std::uint64_t source_less_step_ = 0;
-    bool export_on_destroy_ = false;
     LayoutManager layout_manager_;
     
     // Private constructor for singleton
@@ -51,18 +48,6 @@ private:
             throw std::runtime_error("edulcni not initialized. Call edulcni::initialize() first.");
     }
 
-    ~State() {
-        if (!export_on_destroy_) {
-            return;
-        }
-        try {
-            Exporter exporter;
-            exporter.export_to_html(output_dir_, frames_);
-        } catch (...) {
-            // Destructors must not terminate a completed contest solution.
-        }
-    }
-
 public:
     // Singleton access
     static State& instance() {
@@ -71,16 +56,15 @@ public:
     }
     
     void initialize(const std::string& output_dir) {
+        (void)output_dir;
         if (initialized_)
             return;
-        
-        output_dir_ = output_dir;
-        export_on_destroy_ = !output_dir.empty();
+
         frames_.clear();
         widgets_.clear();
         widget_sources_.clear();
         widget_retention_.clear();
-        live_mode_ = false;
+        live_mode_ = true;
         source_less_step_ = 0;
         initialized_ = true;
     }
@@ -89,8 +73,6 @@ public:
         if (initialized_) {
             return;
         }
-        output_dir_.clear();
-        export_on_destroy_ = false;
         frames_.clear();
         widgets_.clear();
         widget_sources_.clear();
@@ -306,10 +288,6 @@ public:
     
     const std::vector<Frame>& frames() const {
         return frames_;
-    }
-    
-    const std::string& output_dir() const {
-        return output_dir_;
     }
     
     LayoutManager& layout_manager() {

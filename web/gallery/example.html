@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>{{TITLE}} · Edulcni</title>
+    <style>
+      html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; background: #fff; }
+      canvas { display: block; width: 100%; height: 100%; outline: none; }
+      .links { position: fixed; z-index: 2; top: 8px; left: 32px; display: flex; gap: 8px; }
+      .links a { padding: 5px 8px; border-radius: 6px; background: #0f2942; color: #e0f2fe;
+        font: 12px system-ui, sans-serif; text-decoration: none; opacity: 0.88; }
+      #status { position: fixed; inset: 0; display: grid; place-items: center;
+        color: #334155; font: 16px system-ui, sans-serif; pointer-events: none; }
+    </style>
+  </head>
+  <body>
+    <nav class="links">
+      <a href="../../">All examples</a>
+      <a href="{{LIBRARY_URL}}">Template</a>
+      <a href="./main.cpp">Source</a>
+    </nav>
+    <div id="status">Loading C++ viewer…</div>
+    <canvas id="canvas" tabindex="0"></canvas>
+    <script>
+      const status = document.querySelector("#status");
+      var Module = {
+        canvas: document.querySelector("#canvas"),
+        arguments: ["--recording", "/recording.edulcni"],
+        print: console.log,
+        printErr: (message) => {
+          console.error(message);
+          status.textContent = message;
+        },
+        preRun: [function() {
+          addRunDependency("recording");
+          fetch("./recording.edulcni")
+            .then((response) => {
+              if (!response.ok) throw new Error(`Recording request failed: ${response.status}`);
+              return response.arrayBuffer();
+            })
+            .then((bytes) => {
+              FS.writeFile("/recording.edulcni", new Uint8Array(bytes));
+              status.remove();
+              removeRunDependency("recording");
+            })
+            .catch((error) => {
+              status.textContent = String(error);
+              removeRunDependency("recording");
+            });
+        }]
+      };
+    </script>
+    <script src="../../assets/edulcni-viewer.js"></script>
+  </body>
+</html>
