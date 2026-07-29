@@ -4,12 +4,12 @@
 #include <string>
 #include <vector>
 
-#include "edulcni/live/display_frame.hpp"
+#include "frame_source.hpp"
 
 namespace edulcni {
 namespace viewer {
 
-class LiveServer {
+class LiveServer final : public FrameSource {
 public:
     LiveServer() = default;
     ~LiveServer();
@@ -22,7 +22,7 @@ public:
                 std::string token,
                 std::string& error);
     void poll(std::vector<live::DisplayFrame>& received_frames,
-              std::vector<live::SourceDocument>& received_sources);
+              std::vector<live::SourceDocument>& received_sources) override;
 
     std::uint16_t port() const { return port_; }
     bool connected() const { return authenticated_; }

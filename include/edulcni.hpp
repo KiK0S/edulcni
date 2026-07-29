@@ -17,8 +17,12 @@ namespace edulcni {
     using live::value;
 
     // Core functions
-    inline void initialize(const std::string& output_dir) {
-        internal::State::instance().initialize(output_dir);
+    inline void initialize() {
+        internal::State::instance().initialize_live();
+    }
+    [[deprecated("HTML export was removed; use initialize() and a live or recording transport")]]
+    inline void initialize(const std::string&) {
+        initialize();
     }
     inline void step() {
         // Check if interactive mode is enabled
