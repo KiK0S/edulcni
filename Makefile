@@ -96,7 +96,7 @@ viewer-web:
 		-DCMAKE_PROJECT_INCLUDE=$(CURDIR)/cmake/edulcni-viewer.cmake \
 		-DEDULCNI_ROOT=$(CURDIR) \
 		-DCMAKE_BUILD_TYPE=Release
-	cmake --build $(MVP_VIEWER_WEB_BUILD_DIR) --target edulcni-viewer
+	emcmake cmake --build $(MVP_VIEWER_WEB_BUILD_DIR) --target edulcni-viewer
 
 recorded-gallery: $(STATIC_TARGET) viewer-web
 	python3 scripts/build_recorded_gallery.py \
