@@ -12,7 +12,7 @@ add_executable(edulcni-viewer
   "${EDULCNI_ROOT}/apps/viewer/engine_bridge.cpp"
   "${EDULCNI_ROOT}/src/live/protocol.cpp"
 )
-if(NOT ENGINE_PLATFORM STREQUAL "web")
+if(NOT CMAKE_SYSTEM_NAME STREQUAL "Emscripten")
   target_sources(edulcni-viewer PRIVATE
     "${EDULCNI_ROOT}/apps/viewer/live_server.cpp"
   )
@@ -27,7 +27,7 @@ target_link_libraries(edulcni-viewer PRIVATE engine_platform)
 set_target_properties(edulcni-viewer PROPERTIES
   RUNTIME_OUTPUT_DIRECTORY "${EDULCNI_ROOT}/out"
 )
-if(ENGINE_PLATFORM STREQUAL "web")
+if(CMAKE_SYSTEM_NAME STREQUAL "Emscripten")
   target_link_options(edulcni-viewer PRIVATE
     "-sALLOW_MEMORY_GROWTH=1"
     "-sEXIT_RUNTIME=0"
