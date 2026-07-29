@@ -1,6 +1,7 @@
 # Edulcni C++ producer and Engine-backed viewer build
 CXX ?= g++
 CXXFLAGS ?= -std=c++17 -O2 -g
+CMAKE_BIN := $(shell command -v cmake)
 SHARED_TARGET = lib/libedulcni.so
 
 # Directories
@@ -65,10 +66,10 @@ check-layout-sanitized: $(STATIC_TARGET)
 	$(PRODUCER_TEST_BUILD_DIR)/layout-regression-sanitized
 
 check-viewer-layout:
-	cmake -S $(ENGINE_ROOT) -B $(MVP_VIEWER_BUILD_DIR) \
+	$(CMAKE_BIN) -S $(ENGINE_ROOT) -B $(MVP_VIEWER_BUILD_DIR) \
 		-DCMAKE_PROJECT_INCLUDE=$(CURDIR)/cmake/edulcni-viewer.cmake \
 		-DEDULCNI_ROOT=$(CURDIR)
-	cmake --build $(MVP_VIEWER_BUILD_DIR) --target edulcni-viewer-layout-test
+	$(CMAKE_BIN) --build $(MVP_VIEWER_BUILD_DIR) --target edulcni-viewer-layout-test
 	$(PRODUCER_TEST_BUILD_DIR)/edulcni-viewer-layout-test
 
 check-recording:
@@ -86,17 +87,17 @@ $(STATIC_TARGET): $(OBJECTS)
 	ar rcs $@ $^
 
 viewer:
-	cmake -S $(ENGINE_ROOT) -B $(MVP_VIEWER_BUILD_DIR) \
+	$(CMAKE_BIN) -S $(ENGINE_ROOT) -B $(MVP_VIEWER_BUILD_DIR) \
 		-DCMAKE_PROJECT_INCLUDE=$(CURDIR)/cmake/edulcni-viewer.cmake \
 		-DEDULCNI_ROOT=$(CURDIR)
-	cmake --build $(MVP_VIEWER_BUILD_DIR) --target edulcni-viewer
+	$(CMAKE_BIN) --build $(MVP_VIEWER_BUILD_DIR) --target edulcni-viewer
 
 viewer-web:
-	emcmake cmake -S $(ENGINE_ROOT) -B $(MVP_VIEWER_WEB_BUILD_DIR) \
+	emcmake $(CMAKE_BIN) -S $(ENGINE_ROOT) -B $(MVP_VIEWER_WEB_BUILD_DIR) \
 		-DCMAKE_PROJECT_INCLUDE=$(CURDIR)/cmake/edulcni-viewer.cmake \
 		-DEDULCNI_ROOT=$(CURDIR) \
 		-DCMAKE_BUILD_TYPE=Release
-	emcmake cmake --build $(MVP_VIEWER_WEB_BUILD_DIR) --target edulcni-viewer
+	$(CMAKE_BIN) --build $(MVP_VIEWER_WEB_BUILD_DIR) --target edulcni-viewer
 
 recorded-gallery: $(STATIC_TARGET) viewer-web
 	python3 scripts/build_recorded_gallery.py \
