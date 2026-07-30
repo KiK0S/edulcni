@@ -10,6 +10,28 @@ The public example gallery is generated from the canonical runnable examples in
 
 **[Open the Edulcni examples](https://kik0s.github.io/edulcni/)**
 
+## Install for Xeppelin
+
+Download the archive for your operating system and architecture from the
+[latest GitHub Release](https://github.com/KiK0S/edulcni/releases/latest) and
+extract it. The archive is already arranged as an Edulcni root:
+
+```text
+edulcni-vX.Y.Z-<platform>-<architecture>/
+├── include/edulcni/
+├── lib/libedulcni.a
+└── out/edulcni-viewer
+```
+
+Pass that directory to Xeppelin:
+
+```sh
+xeppelin edulcni A --edulcni-root /path/to/edulcni-vX.Y.Z-platform-architecture
+```
+
+The native viewer requires SDL2. Install it with `apt install libsdl2-2.0-0`
+on Debian-based Linux distributions or `brew install sdl2` on macOS.
+
 ## Capabilities
 
 - Indexed arrays, grids, and matrices
