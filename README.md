@@ -126,6 +126,38 @@ the referenced source documents. The browser gallery loads these recordings
 into the Engine-backed Wasm viewer, so native and Pages rendering do not have
 separate visualization implementations.
 
+### Export frames and animations
+
+The native viewer can render a recording without opening its interactive
+window. Export a PNG sequence directly:
+
+```bash
+edulcni-viewer --recording bfs.edulcni \
+  --frames-dir bfs-frames \
+  --canvas-only \
+  --padding 24 \
+  --range 1:8
+```
+
+GIF and MP4 export use `ffmpeg` when it is available on `PATH`:
+
+```bash
+edulcni-viewer --recording bfs.edulcni \
+  --export bfs.gif \
+  --canvas-only \
+  --no-labels \
+  --frame-duration 800 \
+  --hold-last 1200
+```
+
+With `--canvas-only --padding PX`, the output dimensions are cropped to the
+union of the selected frames' content bounds plus the requested padding. This
+keeps animation dimensions and object placement stable. Without `--padding`,
+`--width` and `--height` control the fixed output size. `--range` is one-based
+and inclusive. `--no-labels` removes all text primitives from the visualization;
+cropped bounds ignore them as well. Existing frames and animation outputs are
+not overwritten.
+
 ## Build the Pages gallery
 
 With Emscripten active:

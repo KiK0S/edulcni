@@ -1,9 +1,14 @@
 #include <cstdint>
 #include <algorithm>
+#include <cctype>
+#include <chrono>
 #include <cmath>
 #include <cstdlib>
+#include <filesystem>
+#include <iomanip>
 #include <iostream>
 #include <memory>
+#include <optional>
 #include <sstream>
 #include <span>
 #include <string>
@@ -12,6 +17,7 @@
 #include <vector>
 
 #include "edulcni/live/display_frame.hpp"
+#include "edulcni/core/render.hpp"
 #include "engine/app.h"
 #include "engine/ui_stream.h"
 
@@ -25,6 +31,7 @@
 #include "engine/input.h"
 #include "engine/platform_emscripten.h"
 #else
+#include "engine/native_frame_export.h"
 #include "engine/native_viewer_host.h"
 #endif
 
@@ -39,7 +46,26 @@ constexpr int kKeyEnd = 1073741901;
 
 class ViewerApp final : public engine::IApp {
 public:
-    explicit ViewerApp(edulcni::viewer::FrameSource& source) : source_(source) {}
+    struct ExportBounds {
+        double min_x = 0.0;
+        double min_y = 0.0;
+        double max_x = 0.0;
+        double max_y = 0.0;
+    };
+
+    explicit ViewerApp(edulcni::viewer::FrameSource& source,
+                       bool canvas_only = false,
+                       bool no_labels = false)
+        : source_(source), canvas_only_(canvas_only), no_labels_(no_labels) {}
+
+    void select_export_frame(std::size_t index) {
+        export_frame_ = index;
+        selected_widget_.clear();
+    }
+
+    void set_export_bounds(ExportBounds bounds) {
+        export_bounds_ = bounds;
+    }
 
     void update(const engine::AppContext& context,
                 std::span<const engine::InputEvent> events,
@@ -52,6 +78,9 @@ public:
             : kViewportHeight;
         layout_ = edulcni::viewer::calculate_viewer_layout(
             viewport_width, viewport_height);
+        if (canvas_only_) {
+            layout_.canvas = {0.0f, 0.0f, viewport_width, viewport_height};
+        }
 
         const bool was_at_latest = frames_.empty() || current_ + 1 >= frames_.size();
         std::vector<edulcni::live::DisplayFrame> received;
@@ -66,6 +95,10 @@ public:
         if (!received.empty() && (follow_latest_ || was_at_latest)) {
             current_ = frames_.size() - 1;
             selected_widget_.clear();
+        }
+        if (export_frame_ && !frames_.empty()) {
+            current_ = std::min(*export_frame_, frames_.size() - 1);
+            follow_latest_ = false;
         }
 
         for (const auto& event : events) {
@@ -89,7 +122,8 @@ public:
         if (!frames_.empty()) {
             const auto transform = current_transform();
             edulcni::viewer::append_display_frame(
-                frames_[current_], layout_.canvas, transform, frame);
+                frames_[current_], layout_.canvas, transform, frame,
+                !no_labels_);
             append_selection(frame, transform);
         } else {
             engine::add_text(frame.ui, "Waiting for visualization frames...",
@@ -98,6 +132,9 @@ public:
                              22.0f,
                              {0.25f, 0.28f, 0.32f, 1.0f},
                              engine::UITextAlign::Center);
+        }
+        if (canvas_only_) {
+            return;
         }
         append_canvas_mask(frame);
         append_source_panel(frame);
@@ -247,6 +284,15 @@ private:
     }
 
     edulcni::viewer::DisplayTransform current_transform() const {
+        if (export_bounds_) {
+            auto framing_frame = frames_[current_];
+            framing_frame.min_x = export_bounds_->min_x;
+            framing_frame.min_y = export_bounds_->min_y;
+            framing_frame.max_x = export_bounds_->max_x;
+            framing_frame.max_y = export_bounds_->max_y;
+            return edulcni::viewer::display_transform(
+                framing_frame, layout_.canvas, zoom_, pan_x_, pan_y_);
+        }
         return edulcni::viewer::display_transform(
             frames_[current_], layout_.canvas, zoom_, pan_x_, pan_y_);
     }
@@ -572,6 +618,10 @@ private:
     bool follow_latest_ = true;
     bool dragging_ = false;
     bool pointer_known_ = false;
+    bool canvas_only_ = false;
+    bool no_labels_ = false;
+    std::optional<std::size_t> export_frame_;
+    std::optional<ExportBounds> export_bounds_;
 };
 
 struct Options {
@@ -579,7 +629,49 @@ struct Options {
     std::uint16_t port = 0;
     std::string token;
     std::string recording;
+    std::string export_path;
+    std::string frames_dir;
+    std::optional<std::pair<std::size_t, std::size_t>> range;
+    int frame_duration = 450;
+    int hold_last = 0;
+    int width = static_cast<int>(kViewportWidth);
+    int height = static_cast<int>(kViewportHeight);
+    std::optional<int> padding;
+    bool canvas_only = false;
+    bool no_labels = false;
 };
+
+bool parse_positive_int(const char* text, int& result, bool allow_zero = false) {
+    char* end = nullptr;
+    const long value = std::strtol(text, &end, 10);
+    const long minimum = allow_zero ? 0 : 1;
+    if (end == text || *end != '\0' || value < minimum ||
+        value > 1000000) {
+        return false;
+    }
+    result = static_cast<int>(value);
+    return true;
+}
+
+bool parse_range(const char* text,
+                 std::pair<std::size_t, std::size_t>& range) {
+    const std::string value = text;
+    const auto separator = value.find(':');
+    if (separator == std::string::npos ||
+        value.find(':', separator + 1) != std::string::npos) {
+        return false;
+    }
+    int first = 0;
+    int last = 0;
+    if (!parse_positive_int(value.substr(0, separator).c_str(), first) ||
+        !parse_positive_int(value.substr(separator + 1).c_str(), last) ||
+        first > last) {
+        return false;
+    }
+    range = {static_cast<std::size_t>(first - 1),
+             static_cast<std::size_t>(last - 1)};
+    return true;
+}
 
 bool parse_port(const char* text, std::uint16_t& port) {
     char* end = nullptr;
@@ -604,17 +696,285 @@ bool parse_options(int argc, char** argv, Options& options) {
             options.token = argv[++index];
         } else if (argument == "--recording" && index + 1 < argc) {
             options.recording = argv[++index];
+        } else if (argument == "--export" && index + 1 < argc) {
+            options.export_path = argv[++index];
+        } else if (argument == "--frames-dir" && index + 1 < argc) {
+            options.frames_dir = argv[++index];
+        } else if (argument == "--canvas-only") {
+            options.canvas_only = true;
+        } else if (argument == "--no-labels") {
+            options.no_labels = true;
+        } else if (argument == "--frame-duration" && index + 1 < argc) {
+            if (!parse_positive_int(argv[++index], options.frame_duration)) {
+                return false;
+            }
+        } else if (argument == "--hold-last" && index + 1 < argc) {
+            if (!parse_positive_int(argv[++index], options.hold_last, true)) {
+                return false;
+            }
+        } else if (argument == "--width" && index + 1 < argc) {
+            if (!parse_positive_int(argv[++index], options.width)) {
+                return false;
+            }
+        } else if (argument == "--height" && index + 1 < argc) {
+            if (!parse_positive_int(argv[++index], options.height)) {
+                return false;
+            }
+        } else if (argument == "--padding" && index + 1 < argc) {
+            int padding = 0;
+            if (!parse_positive_int(argv[++index], padding, true)) {
+                return false;
+            }
+            options.padding = padding;
+        } else if (argument == "--range" && index + 1 < argc) {
+            std::pair<std::size_t, std::size_t> range;
+            if (!parse_range(argv[++index], range)) {
+                return false;
+            }
+            options.range = range;
         } else if (argument == "--help") {
             std::cout
                 << "Usage: edulcni-viewer "
-                << "[--recording FILE | --listen 127.0.0.1 --port 0 --token TOKEN]\n";
+                << "[--recording FILE | --listen ADDRESS --port PORT --token TOKEN]\n"
+                << "       edulcni-viewer --recording FILE "
+                << "[--frames-dir DIR | --export FILE.gif|FILE.mp4]\n"
+                << "         [--canvas-only] [--no-labels] "
+                << "[--frame-duration MS] "
+                << "[--hold-last MS]\n"
+                << "         [--width PX] [--height PX] [--padding PX] "
+                << "[--range FIRST:LAST]\n";
             std::exit(0);
         } else {
             return false;
         }
     }
+    const bool exporting = !options.export_path.empty() ||
+        !options.frames_dir.empty();
+    if (!options.export_path.empty() && !options.frames_dir.empty()) {
+        return false;
+    }
+    if (exporting && options.recording.empty()) {
+        return false;
+    }
+    if (options.padding && !options.canvas_only) {
+        return false;
+    }
     return !options.recording.empty() || !options.token.empty();
 }
+
+#ifndef __EMSCRIPTEN__
+std::string shell_quote(const std::string& value) {
+    std::string quoted = "'";
+    for (const char character : value) {
+        if (character == '\'') {
+            quoted += "'\\''";
+        } else {
+            quoted += character;
+        }
+    }
+    quoted += '\'';
+    return quoted;
+}
+
+std::string lowercase_extension(const std::filesystem::path& path) {
+    std::string extension = path.extension().string();
+    std::transform(extension.begin(), extension.end(), extension.begin(),
+                   [](unsigned char character) {
+                       return static_cast<char>(std::tolower(character));
+                   });
+    return extension;
+}
+
+bool encode_animation(const Options& options,
+                      const std::filesystem::path& frames_directory,
+                      std::string& error) {
+    const std::filesystem::path output = options.export_path;
+    const std::string extension = lowercase_extension(output);
+    if (extension != ".gif" && extension != ".mp4") {
+        error = "--export requires a .gif or .mp4 output path";
+        return false;
+    }
+    if (std::filesystem::exists(output)) {
+        error = "refusing to overwrite existing file " + output.string();
+        return false;
+    }
+    if (output.has_parent_path()) {
+        std::error_code filesystem_error;
+        std::filesystem::create_directories(output.parent_path(),
+                                             filesystem_error);
+        if (filesystem_error) {
+            error = "could not create export directory " +
+                output.parent_path().string();
+            return false;
+        }
+    }
+
+    const std::string input =
+        (frames_directory / "frame-%06d.png").string();
+    const std::string duration = std::to_string(options.frame_duration);
+    const std::string hold =
+        std::to_string(static_cast<double>(options.hold_last) / 1000.0);
+    std::string command = "ffmpeg -hide_banner -loglevel error -framerate 1000/" +
+        duration + " -i " + shell_quote(input) + " ";
+    if (extension == ".gif") {
+        command += "-filter_complex " + shell_quote(
+            "tpad=stop_mode=clone:stop_duration=" + hold +
+            ",split[original][palette_input];[palette_input]palettegen[palette];"
+            "[original][palette]paletteuse") + " ";
+    } else {
+        command += "-vf " + shell_quote(
+            "tpad=stop_mode=clone:stop_duration=" + hold +
+            ",format=yuv420p") + " -c:v libx264 ";
+    }
+    command += shell_quote(output.string());
+    if (std::system(command.c_str()) != 0) {
+        error = "FFmpeg failed; ensure ffmpeg is installed and the output "
+            "format is supported";
+        return false;
+    }
+    return true;
+}
+
+bool export_recording(edulcni::viewer::RecordingSource& recording,
+                      const Options& options, std::string& error) {
+    const std::size_t frame_count = recording.frame_count();
+    const std::size_t first = options.range ? options.range->first : 0;
+    const std::size_t last = options.range
+        ? options.range->second
+        : frame_count - 1;
+    if (first >= frame_count || last >= frame_count) {
+        error = "--range exceeds recording frame count (" +
+            std::to_string(frame_count) + ")";
+        return false;
+    }
+
+    int export_width = options.width;
+    int export_height = options.height;
+    std::optional<ViewerApp::ExportBounds> export_bounds;
+    if (options.padding) {
+        const auto& frames = recording.frames();
+        ViewerApp::ExportBounds bounds;
+        bool has_bounds = false;
+        for (std::size_t index = first; index <= last; ++index) {
+            if (!options.no_labels) {
+                const auto& frame = frames[index];
+                if (!has_bounds) {
+                    bounds = {frame.min_x, frame.min_y,
+                              frame.max_x, frame.max_y};
+                    has_bounds = true;
+                } else {
+                    bounds.min_x = std::min(bounds.min_x, frame.min_x);
+                    bounds.min_y = std::min(bounds.min_y, frame.min_y);
+                    bounds.max_x = std::max(bounds.max_x, frame.max_x);
+                    bounds.max_y = std::max(bounds.max_y, frame.max_y);
+                }
+                continue;
+            }
+            for (const auto& primitive : frames[index].primitives) {
+                if (primitive.kind == edulcni::live::PrimitiveKind::Text) {
+                    continue;
+                }
+                const auto primitive_bounds =
+                    edulcni::render::primitive_bounds(primitive);
+                if (!has_bounds) {
+                    bounds = {
+                        primitive_bounds.min_x,
+                        primitive_bounds.min_y,
+                        primitive_bounds.max_x,
+                        primitive_bounds.max_y};
+                    has_bounds = true;
+                } else {
+                    bounds.min_x = std::min(
+                        bounds.min_x, primitive_bounds.min_x);
+                    bounds.min_y = std::min(
+                        bounds.min_y, primitive_bounds.min_y);
+                    bounds.max_x = std::max(
+                        bounds.max_x, primitive_bounds.max_x);
+                    bounds.max_y = std::max(
+                        bounds.max_y, primitive_bounds.max_y);
+                }
+            }
+        }
+        if (!has_bounds) {
+            error = "selected frames contain no visible primitives";
+            return false;
+        }
+        const double content_width = std::max(1.0, bounds.max_x - bounds.min_x);
+        const double content_height = std::max(1.0, bounds.max_y - bounds.min_y);
+        const double padded_width = content_width + 2.0 * *options.padding;
+        const double padded_height = content_height + 2.0 * *options.padding;
+        if (padded_width > 1000000.0 || padded_height > 1000000.0) {
+            error = "cropped export dimensions exceed the supported limit";
+            return false;
+        }
+        export_width = static_cast<int>(std::ceil(padded_width));
+        export_height = static_cast<int>(std::ceil(padded_height));
+        export_bounds = bounds;
+    }
+
+    const bool temporary = options.frames_dir.empty();
+    std::filesystem::path frames_directory;
+    if (temporary) {
+        const auto stamp = std::chrono::steady_clock::now()
+            .time_since_epoch().count();
+        frames_directory = std::filesystem::temp_directory_path() /
+            ("edulcni-export-" + std::to_string(stamp));
+    } else {
+        frames_directory = options.frames_dir;
+    }
+    std::error_code filesystem_error;
+    std::filesystem::create_directories(frames_directory, filesystem_error);
+    if (filesystem_error) {
+        error = "could not create frames directory " +
+            frames_directory.string();
+        return false;
+    }
+
+    ViewerApp app(recording, options.canvas_only, options.no_labels);
+    if (export_bounds) {
+        app.set_export_bounds(*export_bounds);
+    }
+    engine::AppContext context;
+    context.viewport_width = export_width;
+    context.viewport_height = export_height;
+    engine::PlatformConfig platform_config;
+    platform_config.width = export_width;
+    platform_config.height = export_height;
+    platform_config.title = "Edulcni export";
+    bool success = true;
+    for (std::size_t source_index = first, output_index = 1;
+         source_index <= last; ++source_index, ++output_index) {
+        std::ostringstream filename;
+        filename << "frame-" << std::setw(6) << std::setfill('0')
+                 << output_index << ".png";
+        const auto output = frames_directory / filename.str();
+        if (!temporary && std::filesystem::exists(output)) {
+            error = "refusing to overwrite existing frame " + output.string();
+            success = false;
+            break;
+        }
+        app.select_export_frame(source_index);
+        engine::Frame frame;
+        app.update(context, {}, frame);
+        if (!engine::write_frame_png(frame, platform_config,
+                                     output.string(), error)) {
+            success = false;
+            break;
+        }
+        std::cout << "Exported " << output.string() << '\n';
+    }
+    if (success && !options.export_path.empty()) {
+        success = encode_animation(options, frames_directory, error);
+        if (success) {
+            std::cout << "Exported " << options.export_path << '\n';
+        }
+    }
+    if (temporary) {
+        std::filesystem::remove_all(frames_directory, filesystem_error);
+    }
+    return success;
+}
+#endif
 
 } // namespace
 
@@ -633,6 +993,15 @@ int main(int argc, char** argv) {
             std::cerr << "edulcni-viewer: " << error << '\n';
             return 1;
         }
+#ifndef __EMSCRIPTEN__
+        if (!options.export_path.empty() || !options.frames_dir.empty()) {
+            if (!export_recording(*recording, options, error)) {
+                std::cerr << "edulcni-viewer: " << error << '\n';
+                return 1;
+            }
+            return 0;
+        }
+#endif
         source = std::move(recording);
     } else {
 #ifdef __EMSCRIPTEN__
