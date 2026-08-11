@@ -38,7 +38,8 @@ DisplayTransform display_transform(const live::DisplayFrame& source,
 void append_display_frame(const live::DisplayFrame& source,
                           const DisplayViewport& viewport,
                           const DisplayTransform& transform,
-                          engine::Frame& destination);
+                          engine::Frame& destination,
+                          bool include_text = true);
 
 bool contains(const DisplayViewport& viewport, double x, double y);
 bool contains(const live::DisplayFrame::Widget& widget,

@@ -59,7 +59,8 @@ DisplayTransform display_transform(const live::DisplayFrame& source,
 void append_display_frame(const live::DisplayFrame& source,
                           const DisplayViewport& viewport,
                           const DisplayTransform& transform,
-                          engine::Frame& destination) {
+                          engine::Frame& destination,
+                          bool include_text) {
     const double scale = transform.scale;
     const double offset_x = transform.offset_x;
     const double offset_y = transform.offset_y;
@@ -74,6 +75,9 @@ void append_display_frame(const live::DisplayFrame& source,
     };
 
     for (const auto& primitive : source.primitives) {
+        if (!include_text && primitive.kind == live::PrimitiveKind::Text) {
+            continue;
+        }
         const auto bounds = render::primitive_bounds(primitive);
         const double left = offset_x + bounds.min_x * scale;
         const double top = offset_y + bounds.min_y * scale;
