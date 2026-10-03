@@ -15,6 +15,7 @@
 
 #include "edulcni/core/state.hpp"
 #include "edulcni/widgets/array.hpp"
+#include "edulcni/widgets/histogram.hpp"
 #include "edulcni/widgets/binary_mask.hpp"
 #include "edulcni/widgets/data_structures.hpp"
 #include "edulcni/widgets/geometry.hpp"
@@ -388,6 +389,37 @@ inline void array_highlight(const std::string& id, int first, int last) {
         }
         widget->make_visuals_persistent();
     }
+}
+
+template <typename Indices>
+void array_underline(const std::string& id, const Indices& indices) {
+    ensure_initialized();
+    auto& state = internal::State::instance();
+    state.touch_widget(id);
+    if (auto* widget = state.get_widget_typed<internal::ArrayWidgetBase>(id)) {
+        widget->clear_underlines();
+        for (const auto& index : indices) widget->underline(static_cast<int>(index));
+    }
+}
+
+template <typename T, typename Container>
+void array_underline(const std::string& id, std::stack<T, Container> indices) {
+    std::vector<T> values;
+    while (!indices.empty()) {
+        values.push_back(indices.top());
+        indices.pop();
+    }
+    array_underline(id, values);
+}
+
+template <typename T, typename Container>
+void array_underline(const std::string& id, std::queue<T, Container> indices) {
+    std::vector<T> values;
+    while (!indices.empty()) {
+        values.push_back(indices.front());
+        indices.pop();
+    }
+    array_underline(id, values);
 }
 
 template <typename Matrix>
@@ -1048,7 +1080,26 @@ void deque(const std::string& id, const Range& values) {
 
 template <typename Range>
 void histogram(const std::string& id, const Range& values) {
-    array(id, values);
+    ensure_initialized();
+    std::vector<double> heights;
+    std::vector<std::string> labels;
+    for (const auto& value : values) {
+        heights.push_back(static_cast<double>(value));
+        labels.push_back(detail::display_value(value));
+    }
+    auto* widget = internal::State::instance()
+        .get_or_create_widget<internal::HistogramWidget>(id);
+    widget->update(std::move(heights), std::move(labels));
+}
+
+inline void histogram_rectangle(const std::string& id, int first, int last,
+                                double height) {
+    ensure_initialized();
+    auto& state = internal::State::instance();
+    state.touch_widget(id);
+    if (auto* widget = state.get_widget_typed<internal::HistogramWidget>(id)) {
+        widget->set_rectangle(first, last, height);
+    }
 }
 
 template <typename Range>

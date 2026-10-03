@@ -183,3 +183,28 @@ make check-viewer-layout
 ## License
 
 Edulcni is released under the MIT License.
+
+### Histograms and candidate indices
+
+`live::histogram(id, heights)` draws contiguous, unit-width bars with height labels
+and zero-based indices. Heights must be finite and nonnegative. Bars use a shared
+vertical scale and existing rendering primitives for native/web viewers and recordings.
+
+Apply decorations after updating the data, before calling `EDULCNI_STEP`:
+
+```cpp
+EDULCNI_VIS(edulcni::live::histogram("height", height));
+EDULCNI_VIS(edulcni::live::array_underline("height", candidates));
+EDULCNI_VIS(edulcni::live::histogram_rectangle("height", left + 1, right - 1, h));
+EDULCNI_STEP("candidate rectangle");
+```
+
+`histogram_rectangle` draws a green outline and translucent fill from the baseline
+up to `h`, over the inclusive index range. Invalid ranges, negative/nonfinite
+heights, or rectangles taller than any covered bar throw `std::invalid_argument`.
+Each histogram update clears the previous rectangle.
+
+`array_underline(id, indices)` accepts an iterable range, STL stack, or STL queue of indices.
+It replaces the blue underlines without changing element focus/highlights; indices
+outside the data are ignored. It works on arrays and histograms. Data updates clear
+underlines, so apply them after `array()` or `histogram()` on each relevant frame.
