@@ -47,6 +47,7 @@ namespace internal {
 class ArrayWidgetBase : public Widget {
 protected:
     std::unordered_set<int> highlights_;
+    std::unordered_set<int> underlines_;
     
     // Constants for layout
     static constexpr double CELL_WIDTH = 60;
@@ -81,6 +82,9 @@ public:
         clear_highlights();
     }
     
+    void underline(int index) { underlines_.insert(index); }
+    void clear_underlines() { underlines_.clear(); }
+
     virtual size_t size() const = 0;
     virtual std::vector<std::string> get_display_values() const = 0;
     
@@ -167,6 +171,12 @@ public:
                 layout.size.width / 2, CELL_HEIGHT + 3.0,
                 std::to_string(i), index_style, render::Color(125, 132, 145)));
             
+            if (underlines_.count(static_cast<int>(i))) {
+                cell_group->add(std::make_unique<render::Line>(
+                    3.0, CELL_HEIGHT - 3.0, layout.size.width - 3.0,
+                    CELL_HEIGHT - 3.0, render::Color(35, 91, 156), 3.0));
+            }
+
             // Add cell to main group
             group->add(std::move(cell_group));
             x += layout.size.width + PADDING;
@@ -190,6 +200,7 @@ public:
         data_.clear();
         data_.insert(data_.end(), begin, end);
         clear_highlights();
+        clear_underlines();
         calculate_dimensions();
     }
     
