@@ -7,8 +7,37 @@
 #include <iostream>
 #include <sstream>
 #include <cmath>
+#include <cstdio>
 
 namespace edulcni {
+
+namespace {
+
+render::Color geometry_color(const std::string& value,
+                             render::Color fallback = render::Color::Black()) {
+    if (value == "transparent") return render::Color::Transparent();
+    if (value == "black") return render::Color::Black();
+    if (value == "white") return render::Color::White();
+    if (value == "red") return render::Color::Red();
+    if (value == "green") return render::Color::Green();
+    if (value == "blue") return render::Color::Blue();
+    if (value == "yellow") return render::Color::Yellow();
+    if (value == "gray") return render::Color::Gray();
+
+    unsigned int red = 0;
+    unsigned int green = 0;
+    unsigned int blue = 0;
+    if (value.size() == 7 && value.front() == '#' &&
+        std::sscanf(value.c_str() + 1, "%02x%02x%02x", &red, &green, &blue) == 3) {
+        return render::Color(
+            static_cast<unsigned char>(red),
+            static_cast<unsigned char>(green),
+            static_cast<unsigned char>(blue));
+    }
+    return fallback;
+}
+
+} // namespace
 
 // ============================================================================
 // NON-TEMPLATE FUNCTION IMPLEMENTATIONS
@@ -122,6 +151,18 @@ std::unique_ptr<render::Element> GeometryWidgetBase::render() const {
     }
     
     group->add(std::move(elements_group));
+
+    for (const auto& element : elements_) {
+        if (element.type != GeometryElement::Type::POINT ||
+            element.data.size() < 2 || element.label.empty()) {
+            continue;
+        }
+        const double screen_x = final_origin_x + element.data[0] * final_scale_x;
+        const double screen_y = final_origin_y + element.data[1] * final_scale_y;
+        group->add(std::make_unique<render::Text>(
+            screen_x, screen_y, element.label, "12px Arial",
+            render::Color::Black(), "center"));
+    }
     
     return group;
 }
@@ -245,13 +286,6 @@ void GeometryWidgetBase::render_element(render::Group* group, const GeometryElem
                     world_x, world_y, radius, point_color, render::Color::Black(), 1.0
                 ));
                 
-                if (!element.label.empty()) {
-                    group->add(std::make_unique<render::Text>(
-                        world_x + radius + 5.0 / decoration_scale, world_y,
-                        element.label, "12px Arial",
-                        render::Color::Black(), "left"
-                    ));
-                }
             }
             break;
         }
@@ -315,25 +349,10 @@ void GeometryWidgetBase::render_element(render::Group* group, const GeometryElem
                 double world_y = element.data[1];
                 double radius = element.data[2];
                 
-                render::Color fill_color = render::Color(255, 255, 255, 0); 
-                render::Color stroke_color = render::Color::Black();
-                
-                if (element.stroke_color == "red") stroke_color = render::Color::Red();
-                else if (element.stroke_color == "blue") stroke_color = render::Color::Blue();
-                else if (element.stroke_color == "green") stroke_color = render::Color::Green();
-                else if (element.stroke_color == "brown") stroke_color = render::Color(139, 69, 19);
-                else if (element.stroke_color == "gold") stroke_color = render::Color(255, 215, 0);
-                
-                if (element.fill) {
-                    if (element.color.rfind("rgba", 0) == 0) {
-                        // basic parsing for example colors
-                        if (element.color.find("255, 0, 0") != std::string::npos) fill_color = render::Color(255, 0, 0, 76); // 0.3 alpha
-                        else if (element.color.find("0, 255, 0") != std::string::npos) fill_color = render::Color(0, 255, 0, 76);
-                        else if (element.color.find("0, 0, 255") != std::string::npos) fill_color = render::Color(0, 0, 255, 51); // 0.2 alpha
-                        else if (element.color.find("255, 165, 0") != std::string::npos) fill_color = render::Color(255, 165, 0, 51);
-                        else if (element.color.find("255, 255, 0") != std::string::npos) fill_color = render::Color(255, 255, 0, 102); // 0.4 alpha
-                    }
-                }
+                const render::Color fill_color = element.fill
+                    ? geometry_color(element.color, render::Color::Transparent())
+                    : render::Color::Transparent();
+                const render::Color stroke_color = geometry_color(element.stroke_color);
                 
                 group->add(std::make_unique<render::Circle>(
                     world_x, world_y, radius, fill_color, stroke_color, element.stroke_width
