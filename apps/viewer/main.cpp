@@ -39,10 +39,18 @@ namespace {
 
 constexpr float kViewportWidth = 1280.0f;
 constexpr float kViewportHeight = 800.0f;
+#ifdef __EMSCRIPTEN__
+// Engine forwards DOM key codes in the browser and SDL key codes natively.
+constexpr int kKeyLeft = 37;
+constexpr int kKeyRight = 39;
+constexpr int kKeyHome = 36;
+constexpr int kKeyEnd = 35;
+#else
 constexpr int kKeyLeft = 1073741904;
 constexpr int kKeyRight = 1073741903;
 constexpr int kKeyHome = 1073741898;
 constexpr int kKeyEnd = 1073741901;
+#endif
 
 class ViewerApp final : public engine::IApp {
 public:
